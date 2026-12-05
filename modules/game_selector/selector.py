@@ -7,11 +7,17 @@ Output: outputs/games/<id>.json
 
 import json
 import os
+import time
 from pathlib import Path
 import pandas as pd
 import requests
 import chess.pgn
 import io
+
+try:
+    from tqdm import tqdm
+except ImportError:
+    tqdm = None
 
 DATA_DIR = Path("data")
 OUTPUT_DIR = Path("outputs/games")
@@ -25,16 +31,26 @@ def fetch_pgn(lichess_url: str) -> str:
     resp.raise_for_status()
     return resp.text
 
-def select_games(csv_path: str, min_score: float = 5.0, max_games: int = 20, exclude_stalemate: bool = True):
+def select_games(csv_path: str, min_score: float = 5.0, max_games: int = 10, exclude_stalemate: bool = True):
     """
     Select high-score games from the Kaggle CSV.
-    Does NOT download the full CSV — you provide the local path.
+    Default max_games=10 for testing.
+    Shows progress bar + estimated time.
     """
+    start_time = time.time()
     df = pd.read_csv(csv_path)
     filtered = df[df["score"] >= min_score].head(max_games)
+    total = len(filtered)
     
+    print(f"Found {total} games to process (score >= {min_score})")
+    print("Starting download and PGN fetch...\n")
+
     results = []
-    for _, row in filtered.iterrows():
+    failed = 0
+    
+    iterator = tqdm(filtered.iterrows(), total=total, desc="Selecting games", unit="game") if tqdm else filtered.iterrows()
+    
+    for idx, (_, row) in enumerate(iterator):
         site = row["site"]
         try:
             pgn_text = fetch_pgn(site)
@@ -59,12 +75,25 @@ def select_games(csv_path: str, min_score: float = 5.0, max_games: int = 20, exc
                 json.dump(game_data, f, indent=2)
             results.append(str(out_path))
         except Exception as e:
-            print(f"Failed {site}: {e}")
+            failed += 1
+            print(f"\nFailed {site}: {e}")
+        
+        # Simple time estimate every few games if no tqdm
+        if not tqdm and (idx + 1) % 2 == 0:
+            elapsed = time.time() - start_time
+            avg = elapsed / (idx + 1)
+            remaining = avg * (total - idx - 1)
+            print(f"  Progress: {idx+1}/{total} | Elapsed: {elapsed:.1f}s | ETA: {remaining:.1f}s")
+
+    elapsed = time.time() - start_time
+    print(f"\nDone in {elapsed:.1f} seconds.")
+    print(f"Successfully saved: {len(results)} games")
+    print(f"Failed: {failed}")
+    print(f"JSON files are in: {OUTPUT_DIR.resolve()}")
     return results
 
 if __name__ == "__main__":
-    # Example usage (edit paths)
-    csv = "data/brilliants_no_stalemates.csv"  # you place the file here
+    csv = "data/brilliants_no_stalemates.csv"
     if os.path.exists(csv):
         select_games(csv, min_score=8.0, max_games=10)
     else:
