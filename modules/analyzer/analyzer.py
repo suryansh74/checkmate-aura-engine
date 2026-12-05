@@ -1,9 +1,9 @@
 """
-Module 2: Analyzer (WintrCat-style)
+Module 2: Analyzer (WintrCat-style, both sides)
 Reads game.json from Module 1.
-Detects brilliant moves using hanging-piece + material sacrifice logic
-(similar to WintrCat / Chess.com style).
-Uses Stockfish to confirm the position stays good.
+Detects brilliant moves for BOTH White and Black using hanging-piece
++ material sacrifice logic (inspired by WintrCat).
+Stockfish confirms the position stays reasonable.
 Output: outputs/analysis/<id>.json
 """
 
@@ -45,46 +45,44 @@ def get_engine():
         raise RuntimeError(f"Could not start Stockfish at '{STOCKFISH_PATH}'. Error: {e}")
 
 def get_hanging_pieces(board: chess.Board, color: chess.Color):
-    """Return list of pieces of `color` that are hanging (attacked more than defended, or attacked by lower value)."""
+    """Pieces of `color` that are hanging after a move."""
     hanging = []
-    for sq in chess.SquareSet(board.occupied_co[color]):
+    for sq in board.pieces(chess.PAWN, color) | board.pieces(chess.KNIGHT, color) | \
+              board.pieces(chess.BISHOP, color) | board.pieces(chess.ROOK, color) | \
+              board.pieces(chess.QUEEN, color):
         piece = board.piece_at(sq)
-        if not piece or piece.piece_type == chess.KING:
-            continue
         attackers = board.attackers(not color, sq)
-        defenders = board.attackers(color, sq)
         if not attackers:
             continue
-        # Simple hanging check
+        defenders = board.attackers(color, sq)
+        # Hanging if more attackers than defenders OR attacked by cheaper piece
         if len(attackers) > len(defenders):
             hanging.append((sq, piece))
             continue
-        # Attacked by lower value piece
-        min_attacker_value = min(
+        min_att_val = min(
             (PIECE_VALUES[board.piece_at(a).piece_type] for a in attackers if board.piece_at(a)),
             default=99
         )
-        if min_attacker_value < PIECE_VALUES[piece.piece_type]:
+        if min_att_val < PIECE_VALUES[piece.piece_type]:
             hanging.append((sq, piece))
     return hanging
 
-def brilliancy_score(hanging_pieces):
-    """WintrCat-inspired score: material sacrificed + number of capture ways."""
+def brilliancy_score(hanging_pieces, board_after: chess.Board):
+    """Score based on material sacrificed and capture options."""
     score = 0
     for sq, piece in hanging_pieces:
-        value = PIECE_VALUES[piece.piece_type]
-        score += value * 10  # base material
-        # Approximate number of ways (simplified)
-        score += 5
+        val = PIECE_VALUES[piece.piece_type]
+        attackers = list(board_after.attackers(not piece.color, sq))
+        score += val * 10
+        score += len(attackers) * 8          # more ways to capture = more brilliant
+        # Bonus if any attacker is much cheaper
+        for a in attackers:
+            att_piece = board_after.piece_at(a)
+            if att_piece and PIECE_VALUES[att_piece.piece_type] < val:
+                score += 15
     return score
 
 def is_brilliant_move(board_before: chess.Board, move: chess.Move, engine, depth: int = 10):
-    """
-    WintrCat-style check:
-    - After the move, at least one of mover's pieces is hanging
-    - Position remains good according to Stockfish
-    - Not just moving a piece to safety from a previous hang
-    """
     color = board_before.turn
     board_after = board_before.copy()
     board_after.push(move)
@@ -92,32 +90,30 @@ def is_brilliant_move(board_before: chess.Board, move: chess.Move, engine, depth
     hanging_before = get_hanging_pieces(board_before, color)
     hanging_after = get_hanging_pieces(board_after, color)
 
-    # Must create or keep significant hanging material
     if not hanging_after:
         return False, 0, []
 
-    # Prefer newly created hanging or increased hanging material
     before_val = sum(PIECE_VALUES[p.piece_type] for _, p in hanging_before)
     after_val = sum(PIECE_VALUES[p.piece_type] for _, p in hanging_after)
+    # Must increase hanging material (real sacrifice)
     if after_val <= before_val:
         return False, 0, []
 
-    # Confirm with Stockfish that the position is still okay
+    # Stockfish check: position should not become clearly bad
     try:
         info = engine.analyse(board_after, chess.engine.Limit(depth=depth))
-        score = info["score"].white() if color == chess.WHITE else info["score"].black()
-        # Allow up to -1 pawn or mate
-        if score.is_mate():
-            if score.mate() and score.mate() < 0:
+        pov_score = info["score"].pov(color)
+        if pov_score.is_mate():
+            if pov_score.mate() is not None and pov_score.mate() < 0:
                 return False, 0, []
         else:
-            cp = score.score(mate_score=10000)
-            if cp < -100:  # worse than -1 pawn
+            cp = pov_score.score(mate_score=10000)
+            if cp < -150:  # allow a bit more leeway than before
                 return False, 0, []
     except Exception:
         return False, 0, []
 
-    b_score = brilliancy_score(hanging_after)
+    b_score = brilliancy_score(hanging_after, board_after)
     return True, b_score, hanging_after
 
 def analyze_game(game_json_path: Path, engine, depth: int = 10):
@@ -136,9 +132,11 @@ def analyze_game(game_json_path: Path, engine, depth: int = 10):
         is_brill, b_score, hanging = is_brilliant_move(board, move, engine, depth=depth)
         if is_brill:
             san = board.san(move)
+            side = "white" if board.turn == chess.WHITE else "black"
             key_moments.append({
                 "ply": ply,
                 "san": san,
+                "side": side,
                 "fen": board.fen(),
                 "type": "brilliant",
                 "brilliancy_score": b_score,
@@ -146,8 +144,10 @@ def analyze_game(game_json_path: Path, engine, depth: int = 10):
             })
         board.push(move)
 
-    # Sort by brilliancy score descending
     key_moments.sort(key=lambda x: x["brilliancy_score"], reverse=True)
+
+    white_brills = sum(1 for m in key_moments if m["side"] == "white")
+    black_brills = sum(1 for m in key_moments if m["side"] == "black")
 
     analysis = {
         "id": data["id"],
@@ -155,6 +155,8 @@ def analyze_game(game_json_path: Path, engine, depth: int = 10):
         "white": data.get("white"),
         "black": data.get("black"),
         "total_brilliants": len(key_moments),
+        "white_brilliants": white_brills,
+        "black_brilliants": black_brills,
         "total_key_moments": len(key_moments),
         "key_moments": key_moments,
         "original_brilliant": {
@@ -175,7 +177,7 @@ def analyze_all(max_games: int = 10, depth: int = 10):
         print("No game JSON files found in outputs/games/")
         return
 
-    print(f"Analyzing {len(game_files)} games with WintrCat-style brilliant detection (depth={depth})...")
+    print(f"Analyzing {len(game_files)} games (WintrCat-style, both sides, depth={depth})...")
     start = time.time()
     engine = get_engine()
 
