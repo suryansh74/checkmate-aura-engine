@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   mongodb:
     image: mongo:7
@@ -14,8 +12,8 @@ services:
 
   wintrchess:
     build:
-      context: ./wintrchess
-      dockerfile: Dockerfile.local
+      context: .
+      dockerfile: Dockerfile
     container_name: wintrchess-app
     restart: unless-stopped
     ports:
@@ -30,9 +28,6 @@ services:
       AUTH_SECRET: local-dev-secret-change-me-1234567890
       INTERNAL_PASSWORD: localadmin
       ANALYSIS_SESSION_ACTIONS: 1000
-    volumes:
-      - ./wintrchess:/app
-    working_dir: /app
 
 volumes:
   mongo-data:
