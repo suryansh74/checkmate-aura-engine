@@ -4,23 +4,33 @@ const { spawn } = require('child_process');
 const app = express();
 app.use(express.json({ limit: '2mb' }));
 
-// Simple Stockfish wrapper (assumes stockfish is in PATH inside container)
+// Try common Stockfish binary names
+const SF_BIN = process.env.STOCKFISH_BIN || 'stockfish';
+
 function runStockfish(fen, depth = 12) {
   return new Promise((resolve) => {
-    const sf = spawn('stockfish');
+    const sf = spawn(SF_BIN, [], { stdio: ['pipe', 'pipe', 'ignore'] });
     let output = '';
+    let settled = false;
+
     sf.stdout.on('data', (d) => { output += d.toString(); });
+    sf.on('error', () => { if (!settled) { settled = true; resolve(0); } });
+
     sf.stdin.write('uci\n');
     sf.stdin.write(`position fen ${fen}\n`);
     sf.stdin.write(`go depth ${depth}\n`);
+
     setTimeout(() => {
-      sf.kill();
-      const match = output.match(/score (cp|mate) (-?\d+)/);
-      if (!match) return resolve(0);
-      const type = match[1];
-      const val = parseInt(match[2]);
-      resolve(type === 'mate' ? (val > 0 ? 10000 : -10000) : val);
-    }, 2500);
+      if (!settled) {
+        settled = true;
+        sf.kill();
+        const match = output.match(/score (cp|mate) (-?\d+)/);
+        if (!match) return resolve(0);
+        const type = match[1];
+        const val = parseInt(match[2]);
+        resolve(type === 'mate' ? (val > 0 ? 10000 : -10000) : val);
+      }
+    }, 3000);
   });
 }
 
@@ -40,7 +50,6 @@ async function classifyPGN(pgn) {
     const fenAfter = board.fen();
     const cpAfter = await runStockfish(fenAfter);
 
-    // Simple WPL-style classification (centipawn loss from mover's view)
     const loss = Math.max(0, cpBefore - (-cpAfter));
     let classification = 'blunder';
     if (loss < 15) classification = 'best';
@@ -49,8 +58,7 @@ async function classifyPGN(pgn) {
     else if (loss < 150) classification = 'inaccuracy';
     else if (loss < 300) classification = 'mistake';
 
-    // Rough brilliant heuristic
-    if (classification === 'best' && loss < 20 && move.captured && Math.random() > 0.7) {
+    if (classification === 'best' && loss < 20 && move.captured) {
       classification = 'brilliant';
     }
 
@@ -70,18 +78,22 @@ async function classifyPGN(pgn) {
 function toCSV(rows) {
   if (!rows.length) return '';
   const headers = Object.keys(rows[0]).join(',');
-  const lines = rows.map(r => Object.values(r).map(v => `"${v}"`).join(','));
+  const lines = rows.map(r => Object.values(r).map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
   return [headers, ...lines].join('\n');
 }
 
 app.post('/analyze', async (req, res) => {
   const { pgn } = req.body;
   if (!pgn) return res.status(400).send('Missing pgn');
-  const rows = await classifyPGN(pgn);
-  if (rows.error) return res.status(400).send(rows.error);
-  res.setHeader('Content-Type', 'text/csv');
-  res.setHeader('Content-Disposition', 'attachment; filename="analysis.csv"');
-  res.send(toCSV(rows));
+  try {
+    const rows = await classifyPGN(pgn);
+    if (rows.error) return res.status(400).send(rows.error);
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', 'attachment; filename="analysis.csv"');
+    res.send(toCSV(rows));
+  } catch (e) {
+    res.status(500).send(String(e));
+  }
 });
 
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
