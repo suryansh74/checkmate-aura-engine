@@ -1,8 +1,7 @@
 """
 Module 1: Game Selector
-Lightweight — runs on 4-core CPU.
-Input: filter config + local CSV path
-Output: outputs/games/<id>.json
+Fetches PGNs and optionally sends them to the Analyzer API.
+Default: 2 games for quick testing.
 """
 
 import json
@@ -21,29 +20,43 @@ except ImportError:
 
 DATA_DIR = Path("data")
 OUTPUT_DIR = Path("outputs/games")
+ANALYSIS_DIR = Path("outputs/analysis")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
+
+ANALYZER_URL = os.environ.get("ANALYZER_URL", "http://localhost:3001/analyze")
 
 def fetch_pgn(lichess_url: str) -> str:
-    """Fetch full PGN from Lichess export API."""
     game_id = lichess_url.rstrip("/").split("/")[-1]
     url = f"https://lichess.org/game/export/{game_id}?evals=0&clocks=0"
     resp = requests.get(url, timeout=15)
     resp.raise_for_status()
     return resp.text
 
-def select_games(csv_path: str, min_score: float = 5.0, max_games: int = 10, exclude_stalemate: bool = True):
-    """
-    Select high-score games from the Kaggle CSV.
-    Default max_games=10 for testing.
-    Shows progress bar + estimated time.
-    """
+def send_to_analyzer(pgn: str, game_id: str) -> str | None:
+    """POST PGN to analyzer API and save the returned CSV."""
+    try:
+        resp = requests.post(
+            ANALYZER_URL,
+            json={"pgn": pgn},
+            timeout=300,  # analysis can take time
+        )
+        resp.raise_for_status()
+        csv_path = ANALYSIS_DIR / f"{game_id}.csv"
+        csv_path.write_text(resp.text)
+        return str(csv_path)
+    except Exception as e:
+        print(f"Analyzer failed for {game_id}: {e}")
+        return None
+
+def select_games(csv_path: str, min_score: float = 5.0, max_games: int = 2, exclude_stalemate: bool = True, call_analyzer: bool = True):
     start_time = time.time()
     df = pd.read_csv(csv_path)
     filtered = df[df["score"] >= min_score].head(max_games)
     total = len(filtered)
     
-    print(f"Found {total} games to process (score >= {min_score})")
-    print("Starting download and PGN fetch...\n")
+    print(f"Found {total} games to process (score >= {min_score}, max_games={max_games})")
+    print(f"Analyzer API: {ANALYZER_URL if call_analyzer else 'disabled'}\n")
 
     results = []
     failed = 0
@@ -61,9 +74,9 @@ def select_games(csv_path: str, min_score: float = 5.0, max_games: int = 10, exc
             game_data = {
                 "id": game_id,
                 "site": site,
-                "fen_before": row["fen"],
-                "brilliant_san": row["san"],
-                "score": float(row["score"]),
+                "fen_before": row.get("fen", ""),
+                "brilliant_san": row.get("san", ""),
+                "score": float(row.get("score", 0)),
                 "pgn": pgn_text,
                 "white": headers.get("White", ""),
                 "black": headers.get("Black", ""),
@@ -73,28 +86,30 @@ def select_games(csv_path: str, min_score: float = 5.0, max_games: int = 10, exc
             out_path = OUTPUT_DIR / f"{game_id}.json"
             with open(out_path, "w") as f:
                 json.dump(game_data, f, indent=2)
-            results.append(str(out_path))
+            
+            csv_path = None
+            if call_analyzer:
+                csv_path = send_to_analyzer(pgn_text, game_id)
+            
+            results.append({"json": str(out_path), "csv": csv_path})
         except Exception as e:
             failed += 1
             print(f"\nFailed {site}: {e}")
-        
-        # Simple time estimate every few games if no tqdm
-        if not tqdm and (idx + 1) % 2 == 0:
-            elapsed = time.time() - start_time
-            avg = elapsed / (idx + 1)
-            remaining = avg * (total - idx - 1)
-            print(f"  Progress: {idx+1}/{total} | Elapsed: {elapsed:.1f}s | ETA: {remaining:.1f}s")
 
     elapsed = time.time() - start_time
-    print(f"\nDone in {elapsed:.1f} seconds.")
-    print(f"Successfully saved: {len(results)} games")
-    print(f"Failed: {failed}")
-    print(f"JSON files are in: {OUTPUT_DIR.resolve()}")
+    print(f"\nDone in {elapsed:.1f}s — {len(results)} succeeded, {failed} failed")
+    print(f"JSON games: {OUTPUT_DIR}")
+    print(f"CSV analysis: {ANALYSIS_DIR}")
     return results
 
 if __name__ == "__main__":
-    csv = "data/brilliants_no_stalemates.csv"
-    if os.path.exists(csv):
-        select_games(csv, min_score=8.0, max_games=10)
-    else:
-        print("Place the Kaggle CSV in data/ first")
+    csv_file = DATA_DIR / "brilliant_moves.csv"  # adjust if your CSV name differs
+    if not csv_file.exists():
+        # try common names
+        candidates = list(DATA_DIR.glob("*.csv"))
+        if candidates:
+            csv_file = candidates[0]
+        else:
+            print("No CSV found in data/")
+            raise SystemExit(1)
+    select_games(str(csv_file), max_games=2, call_analyzer=True)
