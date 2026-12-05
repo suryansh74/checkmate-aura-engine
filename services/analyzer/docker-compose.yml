@@ -29,9 +29,6 @@ services:
       INTERNAL_PASSWORD: localadmin
       ANALYSIS_SESSION_ACTIONS: 1000
 
-volumes:
-  mongo-data:
-
   analyzer-api:
     build:
       context: ./api
@@ -41,3 +38,6 @@ volumes:
       - "3001:3001"
     environment:
       PORT: 3001
+
+volumes:
+  mongo-data:
