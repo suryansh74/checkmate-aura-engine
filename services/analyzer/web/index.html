@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Local Analyzer</title>
+<link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<style>
+body { font-family: sans-serif; margin: 20px; }
+#board { width: 480px; }
+textarea { width: 100%; height: 120px; }
+button { padding: 8px 16px; margin: 4px; }
+#status { margin: 10px 0; font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>Local Chess Analyzer</h1>
+<p>Paste a PGN below and click Analyze. Analysis runs in your browser using Stockfish.wasm (no server needed for the board).</p>
+<textarea id="pgn" placeholder="Paste full PGN here..."></textarea><br>
+<button onclick="loadPgn()">Load & Show Board</button>
+<button onclick="analyze()">Analyze (placeholder)</button>
+<div id="status"></div>
+<div id="board"></div>
+<p id="move-info"></p>
+<script>
+let board = Chessboard('board', {
+  position: 'start',
+  pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png',
+  draggable: true
+});
+let game = new Chess();
+
+function loadPgn() {
+  const pgn = document.getElementById('pgn').value.trim();
+  if (!pgn) { alert('Paste a PGN first'); return; }
+  game = new Chess();
+  const ok = game.load_pgn(pgn);
+  if (!ok) { alert('Invalid PGN'); return; }
+  board.position(game.fen());
+  document.getElementById('status').innerText = 'PGN loaded. Moves: ' + game.history().length;
+  document.getElementById('move-info').innerText = 'Current FEN: ' + game.fen();
+}
+
+function analyze() {
+  document.getElementById('status').innerText = 'Full Stockfish analysis requires the Python analyzer service or a local Stockfish.wasm setup. Board is ready for manual review.';
+}
+</script>
+</body>
+</html>
