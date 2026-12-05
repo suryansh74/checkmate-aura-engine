@@ -3,10 +3,11 @@ const { Chess } = require('chess.js');
 const app = express();
 app.use(express.json({ limit: '2mb' }));
 
-// Placeholder classification — replace with real wintrchess-lib call when engine lines are available
 function classifyPGN(pgn) {
   const chess = new Chess();
-  if (!chess.load_pgn(pgn)) {
+  try {
+    chess.loadPgn(pgn);   // chess.js v1+ uses camelCase
+  } catch (e) {
     return { error: 'Invalid PGN' };
   }
   const history = chess.history({ verbose: true });
@@ -15,7 +16,7 @@ function classifyPGN(pgn) {
     move_number: Math.floor(i / 2) + 1 + (i % 2 === 0 ? '.' : '...'),
     san: m.san,
     side: i % 2 === 0 ? 'white' : 'black',
-    classification: 'best', // stub — real logic needs Stockfish + wintrchess-lib
+    classification: 'best', // stub
     fen: m.after
   }));
   return { moves, total: moves.length };
