@@ -31,13 +31,15 @@ services:
 
   analyzer-api:
     build:
-      context: ./api
+      context: .
+      dockerfile: api/Dockerfile
     container_name: analyzer-api
     restart: unless-stopped
     ports:
       - "3001:3001"
     environment:
       PORT: 3001
+      MAX_CONCURRENT: 2
 
 volumes:
   mongo-data:

@@ -1,16 +1,16 @@
 # Analyzer API
 
-POST /analyze
-Body: { "pgn": "<full pgn string>" }
+Uses WintrChess's own `classify()` (from `wintrchess/shared`) + local Stockfish, so labels match the web view.
 
-Returns:
-{
-  "moves": [
-    { "ply": 1, "move_number": "1.", "san": "e4", "side": "white", "classification": "best", "fen": "..." },
-    ...
-  ],
-  "total": 42
-}
+    POST /analyze            JSON {"pgn": "...", "depth": 14}   or raw PGN as text/plain
+    POST /analyze?format=json   same, JSON response
+    GET  /health
 
-Currently a stub that labels every move "best".  
-Replace the classifyPGN function with a call into wintrchess-lib + Stockfish for real classifications.
+Returns `text/csv`. Columns: ply, move_number, side, san, uci, classification, wintrchess_label,
+eval (White POV; `#N` = mate), best_move, accuracy, opening, fen.
+
+classification: book, brilliant, great, best, excellent, good, inaccuracy, mistake, blunder, forced, risky
+(wintrchess_label has the raw names: theory, critical, okay, ...)
+
+    curl -X POST localhost:3001/analyze -H "Content-Type: application/json" \
+         -d '{"pgn":"1. e4 e5 2. Nf3 Nc6","depth":14}' -o analysis.csv
