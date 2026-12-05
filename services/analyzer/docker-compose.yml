@@ -31,3 +31,13 @@ services:
 
 volumes:
   mongo-data:
+
+  analyzer-api:
+    build:
+      context: ./api
+    container_name: analyzer-api
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
