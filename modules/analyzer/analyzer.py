@@ -1,12 +1,11 @@
 """
-Module 2: Analyzer (stricter brilliant detection based on prior Grok bot rules)
-- Real material sacrifice (drop >= 2 after best recapture sequence)
-- Best or near-best move (within 30 cp)
-- Keeps/wins advantage (+30 cp or better)
+Module 2: Analyzer (stricter + dual scoring)
+- Real material drop >= 2 after recapture sequence
+- Must be near-best (gap <= 30 cp) AND keep advantage (>= +30 cp)
+- WintrCat-style score (material * capture ways + cheaper attacker bonus)
 - Both sides
-- Accuracy
-- Pass/Fail flag (side with more brilliants should win)
-- Local HTML with embedded chessboard (chessboard.js)
+- Accuracy + Pass/Fail
+- HTML with chessboard
 - CSV + JSON
 """
 
@@ -33,7 +32,7 @@ HTML_DIR.mkdir(parents=True, exist_ok=True)
 CSV_PATH = ANALYSIS_DIR / "brilliants.csv"
 
 STOCKFISH_PATH = os.environ.get("STOCKFISH_PATH", "stockfish")
-DEPTH = 16
+DEPTH = 14
 GAP_CP = 30
 MIN_ADV_CP = 30
 MIN_DROP = 2
@@ -56,7 +55,6 @@ def material(board, color):
     return s
 
 def is_real_sacrifice(board, move, color):
-    """Stricter check based on the shared find_brilliants.py logic."""
     before = material(board, color)
     dest = move.to_square
     captured = board.piece_at(dest)
@@ -80,23 +78,40 @@ def is_real_sacrifice(board, move, color):
                 worst = d
         drop = worst
 
+    # Require clear down-capture or significant hanging increase
     down_capture = bool(captured) and our_val >= cap_val + MIN_DROP
-    if not down_capture and drop < MIN_DROP:
-        # check newly hanging
+    if drop < MIN_DROP and not down_capture:
         return False, 0
     if drop < MIN_DROP:
         return False, 0
     return True, drop
 
-def analyse_best_gap(engine, board, played, depth=DEPTH):
+def wintrcat_score(board_after, color, drop):
+    """WintrCat-inspired: material sacrificed + number of ways + cheaper attacker bonus."""
+    score = drop * 10
+    hanging = []
+    for pt in [chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN]:
+        for sq in board_after.pieces(pt, color):
+            attackers = list(board_after.attackers(not color, sq))
+            if attackers:
+                hanging.append((sq, board_after.piece_at(sq), attackers))
+    for sq, piece, attackers in hanging:
+        val = PIECE_VALUES[piece.piece_type]
+        score += len(attackers) * 8
+        for a in attackers:
+            att = board_after.piece_at(a)
+            if att and PIECE_VALUES[att.piece_type] < val:
+                score += 12
+    return score
+
+def analyse_best_gap(engine, board, played):
     try:
-        info = engine.analyse(board, chess.engine.Limit(depth=depth), multipv=2)
+        info = engine.analyse(board, chess.engine.Limit(depth=DEPTH), multipv=2)
         if not isinstance(info, list):
             info = [info]
-        best = info[0]
-        best_score = best["score"].pov(board.turn)
+        best_score = info[0]["score"].pov(board.turn)
         best_cp = best_score.score(mate_score=10000) if not best_score.is_mate() else (10000 if best_score.mate() > 0 else -10000)
-        played_info = engine.analyse(board, chess.engine.Limit(depth=depth), root_moves=[played])
+        played_info = engine.analyse(board, chess.engine.Limit(depth=DEPTH), root_moves=[played])
         if isinstance(played_info, list):
             played_info = played_info[0]
         played_score = played_info["score"].pov(board.turn)
@@ -106,17 +121,17 @@ def analyse_best_gap(engine, board, played, depth=DEPTH):
     except Exception:
         return False, 0, 0
 
-def calculate_accuracy(engine, board, moves, depth=12):
+def calculate_accuracy(engine, board, moves):
     white_loss = black_loss = 0
     white_moves = black_moves = 0
     temp = board.copy()
     for move in moves:
         is_white = temp.turn == chess.WHITE
         try:
-            info = engine.analyse(temp, chess.engine.Limit(depth=depth))
+            info = engine.analyse(temp, chess.engine.Limit(depth=12))
             best_cp = info["score"].pov(temp.turn).score(mate_score=10000)
             temp.push(move)
-            info2 = engine.analyse(temp, chess.engine.Limit(depth=depth))
+            info2 = engine.analyse(temp, chess.engine.Limit(depth=12))
             played_cp = info2["score"].pov(not temp.turn).score(mate_score=10000)
             loss = max(0, best_cp - played_cp)
             if is_white:
@@ -167,6 +182,9 @@ def analyze_game(game_json_path, engine):
             near_best, played_cp, best_cp = analyse_best_gap(engine, temp, move)
             keeps_adv = played_cp >= MIN_ADV_CP
             if near_best and keeps_adv:
+                board_after = temp.copy()
+                board_after.push(move)
+                w_score = wintrcat_score(board_after, color, drop)
                 san = temp.san(move)
                 key_moments.append({
                     "ply": ply,
@@ -175,8 +193,8 @@ def analyze_game(game_json_path, engine):
                     "side": "white" if is_white else "black",
                     "fen": temp.fen(),
                     "drop": drop,
+                    "wintrcat_score": w_score,
                     "played_cp": played_cp,
-                    "brilliancy_score": drop * 20 + (50 if near_best else 0),
                 })
         temp.push(move)
 
@@ -184,7 +202,6 @@ def analyze_game(game_json_path, engine):
     white_b = sum(1 for m in key_moments if m["side"] == "white")
     black_b = sum(1 for m in key_moments if m["side"] == "black")
 
-    # Pass/Fail: side with more brilliants should be the winner
     more_side = "white" if white_b > black_b else ("black" if black_b > white_b else "equal")
     if more_side == "equal" or winner == "draw":
         result_flag = "neutral"
@@ -214,7 +231,8 @@ def analyze_game(game_json_path, engine):
     # CSV
     csv_exists = CSV_PATH.exists()
     with open(CSV_PATH, "a", newline="") as cf:
-        fields = ["game_id", "white", "black", "result", "result_flag", "move_number", "ply", "san", "side", "drop", "brilliancy_score", "white_accuracy", "black_accuracy", "overall_accuracy"]
+        fields = ["game_id", "white", "black", "result", "result_flag", "move_number", "ply", "san", "side",
+                  "drop", "wintrcat_score", "white_accuracy", "black_accuracy", "overall_accuracy"]
         writer = csv.DictWriter(cf, fieldnames=fields)
         if not csv_exists:
             writer.writeheader()
@@ -223,29 +241,29 @@ def analyze_game(game_json_path, engine):
                 "game_id": data["id"], "white": data.get("white",""), "black": data.get("black",""),
                 "result": winner, "result_flag": result_flag,
                 "move_number": m["move_number"], "ply": m["ply"], "san": m["san"], "side": m["side"],
-                "drop": m["drop"], "brilliancy_score": m["brilliancy_score"],
+                "drop": m["drop"], "wintrcat_score": m["wintrcat_score"],
                 "white_accuracy": w_acc, "black_accuracy": b_acc, "overall_accuracy": o_acc,
             })
 
-    # HTML with chessboard.js
+    # HTML with board
     html = f"""<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>{data['id']}</title>
 <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
-<style>body{{font-family:sans-serif;margin:20px}} #board{{width:400px;margin:20px 0}} table{{border-collapse:collapse}} td,th{{border:1px solid #ccc;padding:6px}} .pass{{color:green}} .fail{{color:red}} .neutral{{color:gray}}</style>
+<style>body{{font-family:sans-serif;margin:20px}} #board{{width:400px;margin:20px 0}} table{{border-collapse:collapse}} td,th{{border:1px solid #ccc;padding:6px}} .pass{{color:green}} .fail{{color:red}}</style>
 </head><body>
 <h1>{data['id']} <span class="{result_flag}">[{result_flag.upper()}]</span></h1>
 <p><a href="{data['site']}" target="_blank">Open on Lichess</a></p>
 <p>White: {data.get('white')} ({w_acc}%) &nbsp; Black: {data.get('black')} ({b_acc}%) &nbsp; Overall: {o_acc}% &nbsp; Result: {winner}</p>
-<p>Brilliants: {len(key_moments)} (W:{white_b} B:{black_b})</p>
+<p>True Brilliants: {len(key_moments)} (W:{white_b} B:{black_b})</p>
 <div id="board"></div>
-<p id="move-info">Click a move to view position</p>
-<table><tr><th>Move</th><th>Side</th><th>SAN</th><th>Drop</th><th>Score</th><th></th></tr>
+<p id="move-info">Click a move</p>
+<table><tr><th>Move</th><th>Side</th><th>SAN</th><th>Drop</th><th>WintrCat Score</th><th></th></tr>
 """
-    for i, m in enumerate(key_moments):
+    for m in key_moments:
         fen_js = m["fen"].replace("'", "\\'")
-        html += f"""<tr><td>{m['move_number']}</td><td>{m['side']}</td><td>{m['san']}</td><td>{m['drop']}</td><td>{m['brilliancy_score']}</td>
+        html += f"""<tr><td>{m['move_number']}</td><td>{m['side']}</td><td>{m['san']}</td><td>{m['drop']}</td><td>{m['wintrcat_score']}</td>
 <td><button onclick="showPos('{fen_js}', '{m['move_number']} {m['san']}')">view</button></td></tr>\n"""
     html += """</table>
 <p><a href="index.html">Back to overview</a></p>
@@ -284,7 +302,7 @@ def analyze_all(max_games=10):
     if not game_files:
         print("No games")
         return
-    print(f"Analyzing {len(game_files)} games with stricter rules...")
+    print(f"Analyzing {len(game_files)} games with dual-score stricter rules...")
     start = time.time()
     engine = get_engine()
     analyses = []
@@ -297,7 +315,7 @@ def analyze_all(max_games=10):
     engine.quit()
     generate_overview(analyses)
     print(f"\nDone in {time.time()-start:.1f}s")
-    print(f"Open {HTML_DIR / 'index.html'} in browser")
+    print(f"Open {HTML_DIR / 'index.html'}")
     print(f"CSV: {CSV_PATH}")
 
 if __name__ == "__main__":
