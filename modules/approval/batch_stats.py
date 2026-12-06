@@ -21,13 +21,11 @@ def analyze_game(pgn: str, game_id: str) -> dict | None:
     try:
         resp = requests.post(ANALYZER_URL, json={"pgn": pgn}, timeout=600)
         resp.raise_for_status()
-        # API returns CSV
-        lines = resp.text.strip().splitlines()
-        if len(lines) < 2:
+        # API returns CSV — use pandas so quoted fields (FEN) are handled correctly
+        from io import StringIO
+        df = pd.read_csv(StringIO(resp.text))
+        if df.empty:
             return None
-        header = lines[0].split(",")
-        rows = [line.split(",") for line in lines[1:]]
-        df = pd.DataFrame(rows, columns=[h.strip('"') for h in header])
         
         # Count brilliants
         brilliants = df[df["classification"].str.contains("brilliant", case=False, na=False)]
