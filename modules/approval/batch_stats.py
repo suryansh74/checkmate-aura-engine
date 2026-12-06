@@ -42,8 +42,11 @@ def analyze_game(pgn: str, game_id: str) -> dict | None:
         
         total_moves = len(df)
         
-        # Accuracy placeholders — real values come from Analyzer if it returns them
-        # For now set to None; extend when Analyzer CSV includes accuracy columns
+        # Real accuracies from Analyzer CSV (same value on every row)
+        white_acc = df["white_accuracy"].iloc[0] if "white_accuracy" in df.columns and len(df) else None
+        black_acc = df["black_accuracy"].iloc[0] if "black_accuracy" in df.columns and len(df) else None
+        overall_acc = df["overall_accuracy"].iloc[0] if "overall_accuracy" in df.columns and len(df) else None
+
         return {
             "game_id": game_id,
             "total_brilliants": total_b,
@@ -52,9 +55,9 @@ def analyze_game(pgn: str, game_id: str) -> dict | None:
             "highest_brilliant_score": highest,
             "avg_brilliant_score": avg,
             "total_moves": total_moves,
-            "white_accuracy": None,
-            "black_accuracy": None,
-            "overall_accuracy": None,
+            "white_accuracy": white_acc,
+            "black_accuracy": black_acc,
+            "overall_accuracy": overall_acc,
         }
     except Exception as e:
         print(f"Failed {game_id}: {e}")
