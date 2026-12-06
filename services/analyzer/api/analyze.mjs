@@ -94,7 +94,8 @@ export async function analyzePgn(pgn, { depth = 14, onProgress } = {}) {
     // Real WintrChess classification
     getGameAnalysis(root, { includeBrilliant: true, includeCritical: true, includeTheory: true });
 
-    return getNodeChain(root).slice(1).map((node, idx) => {
+    const nodes = getNodeChain(root).slice(1);
+    const rows = nodes.map((node, idx) => {
         const prev = node.parent;
         const top = prev.state.engineLines.sort((a, b) => a.index - b.index)[0];
         const ev = node.state.engineLines[0]?.evaluation;
@@ -109,11 +110,29 @@ export async function analyzePgn(pgn, { depth = 14, onProgress } = {}) {
             wintrchess_label: raw,
             eval: ev ? (ev.type === "mate" ? `#${ev.value}` : (ev.value / 100).toFixed(2)) : "",
             best_move: top?.moves[0]?.san ?? "",
-            accuracy: node.state.accuracy != null ? node.state.accuracy.toFixed(1) : "",
+            move_accuracy: node.state.accuracy != null ? node.state.accuracy.toFixed(1) : "",
             opening: node.state.opening ?? "",
             fen: node.state.fen
         };
     });
+
+    // Game-level accuracies (simple average of per-move accuracy when present)
+    const whiteAcc = rows.filter(r => r.side === "white" && r.move_accuracy).map(r => parseFloat(r.move_accuracy));
+    const blackAcc = rows.filter(r => r.side === "black" && r.move_accuracy).map(r => parseFloat(r.move_accuracy));
+    const allAcc = [...whiteAcc, ...blackAcc];
+    const avg = arr => arr.length ? (arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(1) : "";
+
+    const white_accuracy = avg(whiteAcc);
+    const black_accuracy = avg(blackAcc);
+    const overall_accuracy = avg(allAcc);
+
+    // Attach game-level numbers to every row so the CSV consumer can read them easily
+    return rows.map(r => ({
+        ...r,
+        white_accuracy,
+        black_accuracy,
+        overall_accuracy
+    }));
 }
 
 export function toCsv(rows) {
