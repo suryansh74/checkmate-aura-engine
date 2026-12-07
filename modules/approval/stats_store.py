@@ -10,11 +10,19 @@ So Ctrl+C, kill -9 or a power cut can at worst lose the one game being analysed.
 """
 
 import csv
-import fcntl
 import os
+import shutil
+import sys
 import tempfile
+import time
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 STATS_PATH = Path(os.environ.get("STATS_CSV", "outputs/approval/full_game_stats.csv"))
 LOCK_PATH = STATS_PATH.with_name(STATS_PATH.name + ".lock")
@@ -32,15 +40,37 @@ ANALYSIS_OK, ANALYSIS_FAILED = "ok", "failed"
 PENDING, IN_PROGRESS, APPROVED, REJECTED = "pending", "in_progress", "approved", "rejected"
 
 
+def _acquire(f) -> None:
+    if sys.platform == "win32":
+        f.seek(0)
+        while True:
+            try:
+                msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)  # blocks ~10s, then raises
+                return
+            except OSError:
+                time.sleep(0.1)
+    else:
+        fcntl.flock(f, fcntl.LOCK_EX)
+
+
+def _release(f) -> None:
+    if sys.platform == "win32":
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        fcntl.flock(f, fcntl.LOCK_UN)
+
+
 @contextmanager
 def locked():
+    """Exclusive lock for the stats CSV. Do not nest. Works on Windows and Linux/macOS."""
     STATS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with open(LOCK_PATH, "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with open(LOCK_PATH, "a+b") as lock:
+        _acquire(lock)
         try:
             yield
         finally:
-            fcntl.flock(lock, fcntl.LOCK_UN)
+            _release(lock)
 
 
 def _num(value, default=0.0) -> float:
@@ -67,7 +97,14 @@ def _write_atomic(rows: list[dict]) -> None:
                 writer.writerow({k: r.get(k, "") for k in FIELDS})
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, STATS_PATH)
+        for attempt in range(8):
+            try:
+                os.replace(tmp, STATS_PATH)
+                break
+            except PermissionError:  # Windows: file briefly open elsewhere
+                if attempt == 7:
+                    raise
+                time.sleep(0.25)
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)
@@ -82,6 +119,35 @@ def _write_counter(next_id: int) -> None:
 
 def _next_id(rows: list[dict]) -> int:
     return max((int(_num(r.get("id"))) for r in rows), default=0) + 1
+
+
+# Public aliases: use inside `with locked():` (they do not lock by themselves)
+load = _read
+save = _write_atomic
+
+
+def backup(keep: int = 10) -> Path | None:
+    """Copy the current CSV into backups/ with a timestamp; keep only the newest `keep`."""
+    if not STATS_PATH.exists():
+        return None
+    folder = STATS_PATH.parent / "backups"
+    folder.mkdir(exist_ok=True)
+    dest = folder / f"{STATS_PATH.stem}-{datetime.now():%Y%m%d-%H%M%S}.csv"
+    shutil.copy2(STATS_PATH, dest)
+    for old in sorted(folder.glob(f"{STATS_PATH.stem}-*.csv"))[:-keep]:
+        old.unlink()
+    return dest
+
+
+def summary() -> dict:
+    with locked():
+        rows = _read()
+    out = {"path": str(STATS_PATH), "rows": len(rows),
+           "analysis_ok": sum(r.get("analysis_status") == ANALYSIS_OK for r in rows),
+           "analysis_failed": sum(r.get("analysis_status") == ANALYSIS_FAILED for r in rows)}
+    for st in (PENDING, IN_PROGRESS, APPROVED, REJECTED):
+        out[st] = sum(r.get("story_status") == st for r in rows)
+    return out
 
 
 # ------------------------------------------------------------- migration ---
