@@ -2,7 +2,7 @@
 Game Stats store (CSV) shared by the collector and the story services.
 
 The CSV is the single source of truth:
-  - resume point  = highest `id` already in the file (+1)
+  - resume point  = dataset games whose game_id is not in the file yet (so gaps get filled too)
   - every write goes through a file lock, so the collector (appending) and the
     story services (updating status) can run at the same time safely
   - appends are flushed + fsync'ed per game; updates are atomic (temp file + rename)
@@ -84,26 +84,51 @@ def _next_id(rows: list[dict]) -> int:
     return max((int(_num(r.get("id"))) for r in rows), default=0) + 1
 
 
-# ---------------------------------------------------------------- schema ---
+# ------------------------------------------------------------- migration ---
 
-def ensure_schema(id_lookup: dict[str, int] | None = None) -> None:
-    """Upgrade an older CSV (no id / story columns) in place. id_lookup: game_id -> dataset id."""
+def migrate(game_lookup: dict[str, dict]) -> dict:
+    """
+    Upgrade an existing stats CSV in place, WITHOUT re-analysing anything:
+      - adds the new columns (id, analysis_status, story_*)
+      - fills `id` from the dataset order, and the brilliant scores from the dataset
+        for rows that still have 0 / 0
+    game_lookup: game_id -> {"id": int, "highest": float, "avg": float}
+    Idempotent. The original file is kept once as <name>.bak before the first change.
+    """
+    summary = {"rows": 0, "ids_filled": 0, "scores_filled": 0, "not_in_dataset": 0, "changed": False}
     with locked():
         rows = _read()
+        summary["rows"] = len(rows)
         if not rows:
-            return
+            return summary
         with open(STATS_PATH, newline="", encoding="utf-8") as f:
             header = next(csv.reader(f), [])
-        if header == FIELDS:
-            return
+        changed = header != FIELDS
         for r in rows:
-            r.setdefault("analysis_status", ANALYSIS_OK)
             r["analysis_status"] = r.get("analysis_status") or ANALYSIS_OK
-            if not r.get("id") and id_lookup:
-                r["id"] = id_lookup.get(r.get("game_id", ""), "")
             r["story_status"] = r.get("story_status") or PENDING
             r["story_attempts"] = r.get("story_attempts") or 0
-        _write_atomic(rows)
+            g = game_lookup.get(r.get("game_id", ""))
+            if g is None:
+                summary["not_in_dataset"] += 1
+                continue
+            if not r.get("id"):
+                r["id"] = g["id"]
+                summary["ids_filled"] += 1
+                changed = True
+            if (_num(r.get("highest_brilliant_score")) == 0 and _num(r.get("avg_brilliant_score")) == 0
+                    and g["highest"] > 0):
+                r["highest_brilliant_score"] = g["highest"]
+                r["avg_brilliant_score"] = g["avg"]
+                summary["scores_filled"] += 1
+                changed = True
+        if changed:
+            bak = STATS_PATH.with_name(STATS_PATH.name + ".bak")
+            if not bak.exists():
+                bak.write_bytes(STATS_PATH.read_bytes())
+            _write_atomic(rows)
+        summary["changed"] = changed
+        return summary
 
 
 # ---------------------------------------------------------- collector side ---

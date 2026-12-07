@@ -5,7 +5,7 @@ Full-dataset stats collector (resumable).
 
 - Games get a stable `id` = their position in the dataset (first appearance of each game).
   Do not re-order the dataset file between runs.
-- Resume = highest id already in the stats CSV + 1. Stop it any way you like
+- Resume = every dataset game not yet in the stats CSV, in dataset order. Stop it any way you like
   (Ctrl+C, kill, crash, reboot): re-run the same command and it carries on, appending to the same CSV.
 - highest/avg brilliant score come from the dataset's own `score` column (grouped per game).
 - Games that Lichess/Analyzer permanently reject (404, bad PGN) are saved as analysis_status=failed
@@ -99,21 +99,25 @@ def load_games(dataset_path: str) -> list[dict]:
     ]
 
 
-def run(dataset_path: str, max_games: int | None = None, retry_failed: bool = False) -> None:
+def run(dataset_path: str, max_games: int | None = None, retry_failed: bool = False,
+        migrate_only: bool = False) -> None:
     print(f"Reading {dataset_path} ...")
     games = load_games(dataset_path)
     print(f"Unique games in dataset: {len(games)}")
 
-    store.ensure_schema({g["game_id"]: g["id"] for g in games})
+    summary = store.migrate({g["game_id"]: g for g in games})
+    if summary["rows"]:
+        print(f"Existing CSV: {summary['rows']} rows | ids filled {summary['ids_filled']} | "
+              f"scores filled {summary['scores_filled']} | not in dataset {summary['not_in_dataset']}"
+              + (" (original saved as .bak)" if summary["changed"] else ""))
+    if migrate_only:
+        return
     if retry_failed:
         print(f"Re-queued {store.delete_failed()} failed games")
-        done = store.done_game_ids()
-        todo = [g for g in games if g["game_id"] not in done]
-    else:
-        start = store.next_id()
-        todo = [g for g in games if g["id"] >= start]
+    done = store.done_game_ids()
+    todo = [g for g in games if g["game_id"] not in done]   # dataset order, fills any gaps
 
-    print(f"Resuming from id {todo[0]['id'] if todo else 'n/a'} - {len(todo)} games remaining")
+    print(f"{len(todo)} games remaining" + (f", next id {todo[0]['id']}" if todo else ""))
     if max_games:
         todo = todo[:max_games]
 
@@ -148,5 +152,7 @@ if __name__ == "__main__":
     ap.add_argument("dataset", nargs="?", default="data/brilliants_no_stalemates.csv")
     ap.add_argument("--max-games", type=int)
     ap.add_argument("--retry-failed", action="store_true")
+    ap.add_argument("--migrate-only", action="store_true",
+                    help="upgrade an existing CSV (ids, story columns, dataset scores) and exit")
     args = ap.parse_args()
-    run(args.dataset, args.max_games, args.retry_failed)
+    run(args.dataset, args.max_games, args.retry_failed, args.migrate_only)
