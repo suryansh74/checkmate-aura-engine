@@ -21,15 +21,13 @@ MAX_BYTES = 25 * 1024 * 1024
 DATASET_CSV = Path(os.environ.get("DATASET_CSV", "data/brilliants_no_stalemates.csv"))
 
 
-def load_lookup():
-    if not DATASET_CSV.exists():
-        return None
-    from modules.approval.full_dataset_stats import load_games  # imports pandas only when needed
-    return {g["game_id"]: g for g in load_games(str(DATASET_CSV))}
-
-
 def run_merge(text: str, apply: bool) -> dict:
-    lookup = load_lookup() if merger.needs_lookup(text) else None
+    targets = merger.lookup_targets(text)
+    lookup = None
+    if targets and DATASET_CSV.exists():
+        from modules.approval.full_dataset_stats import find_games  # imports pandas only when needed
+        games, _ = find_games(str(DATASET_CSV), targets)
+        lookup = {g["game_id"]: g for g in games}
     result = merger.merge(text, apply=apply, lookup=lookup)
     result["dataset_used"] = lookup is not None
     result["dataset_path"] = str(DATASET_CSV)

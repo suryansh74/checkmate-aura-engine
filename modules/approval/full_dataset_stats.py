@@ -5,7 +5,8 @@ Full-dataset stats collector (resumable).
 
 - Games get a stable `id` = their position in the dataset (first appearance of each game).
   Do not re-order the dataset file between runs.
-- Resume = every dataset game not yet in the stats CSV, in dataset order. Stop it any way you like
+- The dataset is sorted best-first and can hold millions of games: each run analyses the next --max-games
+  games (default 2000) that are not in the stats CSV yet, best first. Stop it any way you like
   (Ctrl+C, kill, crash, reboot): re-run the same command and it carries on, appending to the same CSV.
 - highest/avg brilliant score come from the dataset's own `score` column (grouped per game).
 - Games that Lichess/Analyzer permanently reject (404, bad PGN) are saved as analysis_status=failed
@@ -17,8 +18,11 @@ Usage:
 """
 
 import argparse
+import csv
+import json
 import os
 import time
+from pathlib import Path
 from io import StringIO
 
 import pandas as pd
@@ -86,40 +90,156 @@ def build_stats(df: pd.DataFrame) -> dict:
     }
 
 
-def load_games(dataset_path: str) -> list[dict]:
-    """One entry per unique game, in dataset order, with its score stats from the dataset."""
-    df = pd.read_csv(dataset_path, usecols=lambda c: c in ("site", "score"))
-    df = df.dropna(subset=["site"])
-    df["game_id"] = df["site"].astype(str).str.rstrip("/").str.split("/").str[-1]
-    df["score"] = pd.to_numeric(df["score"], errors="coerce").fillna(0) if "score" in df else 0.0
-    grouped = df.groupby("game_id", sort=False)["score"].agg(["max", "mean"])
-    return [
-        {"id": i, "game_id": gid, "highest": float(row["max"]), "avg": round(float(row["mean"]), 2)}
-        for i, (gid, row) in enumerate(grouped.iterrows(), start=1)
-    ]
+def _game_id(site: str) -> str:
+    return site.rstrip("/").split("/")[-1]
 
 
-def run(dataset_path: str, max_games: int | None = None, retry_failed: bool = False,
+# --------------------------------------------------------------------------------------
+# Dataset index.  The dataset can have tens of millions of games and is sorted by score
+# (best first), so we never index all of it: we index a WINDOW = the first K unique games
+# (K grows in blocks of BLOCK).  Result is cached on disk; later runs are instant.
+# --------------------------------------------------------------------------------------
+BLOCK = 50_000          # window grows in steps of this many games
+CAP = 2_000_000         # never index more than this many games
+DEFAULT_BATCH = 2_000   # games analysed per run unless --max-games is given
+CHUNK_ROWS = 500_000
+INDEX_VERSION = 2
+
+
+def _fingerprint(dataset: Path) -> dict:
+    st = dataset.stat()
+    return {"version": INDEX_VERSION, "path": str(dataset.resolve()), "size": st.st_size, "mtime_ns": st.st_mtime_ns}
+
+
+def _cache_paths():
+    folder = store.STATS_PATH.parent
+    return folder / "dataset_index.csv", folder / "dataset_index.json"
+
+
+def _read_cache(fp: dict):
+    cache_csv, cache_meta = _cache_paths()
+    if not (cache_csv.exists() and cache_meta.exists()):
+        return None
+    try:
+        meta = json.loads(cache_meta.read_text())
+        if {k: meta.get(k) for k in fp} != fp:
+            return None
+        with open(cache_csv, newline="", encoding="utf-8") as f:
+            games = [{"id": int(r["id"]), "game_id": r["game_id"],
+                      "highest": float(r["highest"]), "avg": float(r["avg"])} for r in csv.DictReader(f)]
+        return games, bool(meta.get("complete"))
+    except Exception:
+        return None
+
+
+def _write_cache(fp: dict, games: list[dict], complete: bool) -> None:
+    cache_csv, cache_meta = _cache_paths()
+    cache_csv.parent.mkdir(parents=True, exist_ok=True)
+    tmp = cache_csv.with_suffix(".tmp")
+    with open(tmp, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["id", "game_id", "highest", "avg"])
+        w.writerows((g["id"], g["game_id"], g["highest"], g["avg"]) for g in games)
+    os.replace(tmp, cache_csv)
+    cache_meta.write_text(json.dumps({**fp, "count": len(games), "complete": complete}))
+
+
+def _first_games(dataset: Path, limit: int):
+    """Pass 1: the first `limit` unique games in file order. Cheap: stops reading early."""
+    first_site: dict[str, str] = {}
+    complete = True
+    for chunk in pd.read_csv(dataset, usecols=["site"], chunksize=CHUNK_ROWS, dtype={"site": "string"}):
+        for site in chunk["site"].dropna().drop_duplicates():
+            gid = _game_id(site)
+            if gid not in first_site:
+                first_site[gid] = site
+                if len(first_site) >= limit:
+                    return first_site, False
+    return first_site, complete
+
+
+def _score_stats(dataset: Path, wanted_sites: set[str]) -> dict[str, list]:
+    """Pass 2: exact max/mean score for the wanted games. Memory stays tiny (only wanted games kept)."""
+    agg: dict[str, list] = {}
+    rows_read, started = 0, time.time()
+    for chunk in pd.read_csv(dataset, usecols=["site", "score"], chunksize=CHUNK_ROWS, dtype={"site": "string"}):
+        rows_read += len(chunk)
+        chunk = chunk[chunk["site"].isin(wanted_sites)].copy()
+        if len(chunk):
+            chunk["score"] = pd.to_numeric(chunk["score"], errors="coerce").fillna(0)
+            part = chunk.groupby("site", sort=False)["score"].agg(["max", "sum", "count"])
+            for site, mx, sm, ct in zip(part.index, part["max"], part["sum"], part["count"]):
+                cur = agg.get(site)
+                if cur is None:
+                    agg[site] = [float(mx), float(sm), int(ct)]
+                else:
+                    cur[0] = max(cur[0], float(mx)); cur[1] += float(sm); cur[2] += int(ct)
+        print(f"  scanned {rows_read:,} rows ({time.time() - started:.0f}s)", flush=True)
+    return agg
+
+
+def load_games(dataset_path: str, upto: int = BLOCK) -> tuple[list[dict], bool]:
+    """
+    First `upto` (rounded up to BLOCK) unique games of the dataset, in dataset order, with exact score stats.
+    Returns (games, complete) - `complete` means the dataset has no more games than listed.
+    """
+    dataset = Path(dataset_path)
+    fp = _fingerprint(dataset)
+    cached = _read_cache(fp)
+    if cached and (cached[1] or len(cached[0]) >= upto):
+        print(f"Dataset index loaded from cache ({len(cached[0]):,} games)")
+        return cached
+
+    limit = min(-(-upto // BLOCK) * BLOCK, CAP)
+    started = time.time()
+    print(f"Building dataset index for the first {limit:,} games (one-time per block, cached afterwards) ...")
+    first_site, complete = _first_games(dataset, limit)
+    stats = _score_stats(dataset, set(first_site.values()))
+    games = []
+    for gid, site in first_site.items():
+        mx, sm, ct = stats.get(site, [0.0, 0.0, 1])
+        games.append({"id": len(games) + 1, "game_id": gid, "highest": mx, "avg": round(sm / ct, 2)})
+    _write_cache(fp, games, complete)
+    print(f"Index ready: {len(games):,} games in {time.time() - started:.0f}s")
+    return games, complete
+
+
+def find_games(dataset_path: str, wanted: set[str]) -> tuple[list[dict], bool]:
+    """Smallest window (growing x4) that contains all `wanted` game ids, or the cap."""
+    upto = BLOCK
+    while True:
+        games, complete = load_games(dataset_path, upto)
+        have = {g["game_id"] for g in games}
+        if wanted <= have or complete or len(games) >= CAP:
+            return games, complete
+        upto = min(max(upto, len(games)) * 4, CAP)
+
+
+def run(dataset_path: str, max_games: int | None = DEFAULT_BATCH, retry_failed: bool = False,
         migrate_only: bool = False) -> None:
-    print(f"Reading {dataset_path} ...")
-    games = load_games(dataset_path)
-    print(f"Unique games in dataset: {len(games)}")
+    max_games = max_games or DEFAULT_BATCH
+    done = store.done_game_ids()
+    games, complete = find_games(dataset_path, done) if done else load_games(dataset_path, BLOCK)
+    print(f"Dataset window: {len(games):,} games indexed" + ("" if complete else " (the dataset has more)"))
 
     summary = store.migrate({g["game_id"]: g for g in games})
     if summary["rows"]:
         print(f"Existing CSV: {summary['rows']} rows | ids filled {summary['ids_filled']} | "
-              f"scores filled {summary['scores_filled']} | not in dataset {summary['not_in_dataset']}"
+              f"scores filled {summary['scores_filled']} | not found in index {summary['not_in_dataset']}"
               + (" (original saved as .bak)" if summary["changed"] else ""))
     if migrate_only:
         return
     if retry_failed:
         print(f"Re-queued {store.delete_failed()} failed games")
-    done = store.done_game_ids()
-    todo = [g for g in games if g["game_id"] not in done]   # dataset order, fills any gaps
+        done = store.done_game_ids()
 
-    print(f"{len(todo)} games remaining" + (f", next id {todo[0]['id']}" if todo else ""))
-    if max_games:
-        todo = todo[:max_games]
+    pos = {g["game_id"]: g["id"] for g in games}
+    furthest = max((pos[d] for d in done if d in pos), default=0)
+    need = furthest + max_games + 200
+    if len(games) < need and not complete:
+        games, complete = load_games(dataset_path, need)
+    todo = [g for g in games if g["game_id"] not in done][:max_games]
+    print(f"Analysing {len(todo)} games" + (f" (ids {todo[0]['id']}..{todo[-1]['id']})" if todo else ""))
 
     saved = failed = 0
     try:
@@ -150,7 +270,8 @@ def run(dataset_path: str, max_games: int | None = None, retry_failed: bool = Fa
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("dataset", nargs="?", default="data/brilliants_no_stalemates.csv")
-    ap.add_argument("--max-games", type=int)
+    ap.add_argument("--max-games", type=int, default=DEFAULT_BATCH,
+                    help=f"new games to analyse in this run (default {DEFAULT_BATCH}; the dataset is huge)")
     ap.add_argument("--retry-failed", action="store_true")
     ap.add_argument("--migrate-only", action="store_true",
                     help="upgrade an existing CSV (ids, story columns, dataset scores) and exit")

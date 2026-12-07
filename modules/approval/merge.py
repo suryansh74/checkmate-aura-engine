@@ -65,12 +65,12 @@ def parse_csv(text: str) -> tuple[list[dict], list[str]]:
     return rows, header
 
 
-def needs_lookup(text: str) -> bool:
-    """True if some incoming ok-row lacks an id or dataset score (so the dataset would help)."""
+def lookup_targets(text: str) -> set[str]:
+    """Game ids in the incoming file that lack an id or a dataset score (the dataset could fill them)."""
     rows, _ = parse_csv(text)
-    return any((r.get("analysis_status") or "ok") == "ok"
-               and (_blank(r.get("id")) or _num(r.get("highest_brilliant_score")) == 0)
-               for r in rows)
+    return {r["game_id"] for r in rows
+            if r.get("game_id") and (r.get("analysis_status") or "ok") == "ok"
+            and (_blank(r.get("id")) or _num(r.get("highest_brilliant_score")) == 0)}
 
 
 def _apply_lookup(row: dict, lookup: dict | None) -> bool:
