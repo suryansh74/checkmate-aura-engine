@@ -40,14 +40,14 @@ def main() -> int:
     print(f"  with brilliants: {sum(store.num(r.get('total_brilliants')) > 0 for r in ok)}   "
           f"total brilliant moves: {int(sum(store.num(r.get('total_brilliants')) for r in ok))}")
 
-    try:
-        last = int(json.loads((SELECTED_DIR / "counter.json").read_text())["last_id"])
-    except Exception:
-        last = 0
-    waiting = sum(1 for r in ok if r.get("id") and int(store.num(r["id"])) > last)
-    selected = len(list(SELECTED_DIR.glob("*.csv"))) - (1 if (SELECTED_DIR / "selected_games.csv").exists() else 0)
+    from modules.approval import decisions
+    dec = decisions.load()
+    accepted = sum(r["status"] == decisions.ACCEPTED for r in dec.values())
+    rejected = sum(r["status"] == decisions.REJECTED for r in dec.values())
+    selected = len(list(SELECTED_DIR.glob("*.csv"))) - sum((SELECTED_DIR / n).exists() for n in ("selected_games.csv", "decisions.csv"))
     print(f"\nPart 2 - selection ({SELECTED_DIR})")
-    print(f"  counter: {last}   games waiting for the next batch: {waiting}   selected + analysed games: {max(selected, 0)}")
+    print(f"  accepted: {accepted}   rejected: {rejected}   available for the next `make select`: {len(ok) - accepted - rejected}")
+    print(f"  selected + analysed games saved: {max(selected, 0)}")
     return 0
 
 

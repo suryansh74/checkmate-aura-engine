@@ -26,13 +26,13 @@ python -m modules.game_selector.selector
 
 ## Commands (Makefile)
 ```bash
-make help                   # list everything
-make wintrchess             # once: download the WintrChess source the analyzer needs
-make analyzer-up            # start the analyzer API (needs Docker)
-make collect N=500          # PART 1: analyse the next 500 dataset games into the stats CSV
-make select BATCH=100 K=10  # PART 2: best 10 of the next 100 games, analysed move by move
-make status                 # what is done, where the counters are
-make push m="message"       # commit, pull --rebase, push
+make collect N=500          # PART 1: analyse the next 500 dataset games into outputs/approval/full_game_stats.csv
+make select K=10            # PART 2: best 10 unused games, fetched + analysed move by move -> outputs/selected/
+make test-top K=10          # test: which games would be selected (ids only)
+make test-fetch GAME=id     # test: fetch one game
+make test-analyze GAME=id   # test: fetch + analyse one game, prints the per-move CSV
+make analyzer-up            # start the analyzer API (Docker); make wintrchess once before the first time
+make push m=message         # commit, pull --rebase, push
 ```
-Windows: install GNU make (`winget install ezwinports.make` or `choco install make`), create and activate `.venv`,
-then use the same commands. Details: `modules/approval/README.md`.
+Windows: install GNU make (`winget install ezwinports.make`), create and activate `.venv`, same commands.
+Details: `modules/approval/README.md`.

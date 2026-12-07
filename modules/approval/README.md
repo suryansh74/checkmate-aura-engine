@@ -1,23 +1,28 @@
-# Approval modules: two independent commands
+# Approval modules
 
-Run everything from the repo root. Works the same on Windows, Linux and macOS.
+Run everything from the repo root with `make` (same on Windows, Linux and macOS).
 
-## Part 1 - grow the persistent stats CSV (run whenever you want more games)
+## Part 1 - grow the persistent stats CSV
 
-    python -m modules.approval.full_dataset_stats data/brilliants_no_stalemates.csv --max-games 500
+    make collect N=500
 
-Dataset row -> fetch game from Lichess -> Analyzer API -> **one summary row** appended to
-`outputs/approval/full_game_stats.csv` -> the game is thrown away (nothing else is stored).
-Stop it any time (Ctrl+C, crash, reboot); the same command continues where it stopped.
-Needs the analyzer service running (`localhost:3001`).
+Dataset row -> fetch game -> Analyzer API -> **one summary row** appended to
+`outputs/approval/full_game_stats.csv` -> the game is thrown away. Stop any time and run it again:
+it continues where it stopped. Needs the analyzer: `make analyzer-up`.
 
-## Part 2 - pick the top games and analyse them move by move
+## Part 2 - best games, move by move
 
-    python -m modules.approval.select_top_games BATCH_SIZE TOP_K
-    python -m modules.approval.select_top_games 100 10     # games 1-100 -> best 10
-    python -m modules.approval.select_top_games 50 3       # games 101-150 -> best 3
+    make select K=10
 
-Output in `outputs/selected/`: `<game_id>.pgn`, `<game_id>.csv` (every move with its type),
-`selected_games.csv` (index), `counter.json` (where the next batch starts).
-The counter only moves when the whole batch succeeded; re-running after an error is safe.
-Options: `--allow-partial` (accept a smaller batch), `--from-id N` (ignore the counter).
+Takes the best K games of the **whole** persistent CSV that are not accepted/rejected yet
+(most brilliants, then highest brilliant score, then accuracy), fetches each complete game, analyses
+it and saves `outputs/selected/<game_id>.pgn` + `<game_id>.csv` (every move with its type).
+Running it again without finishing the games returns the same games; once a game is accepted
+(written by the future story step through `decisions.mark_accepted`) it is skipped for good.
+Games Lichess permanently refuses are rejected automatically, with a reason.
+
+## Test commands (print only, store nothing)
+
+    make test-top K=10           # which games would be selected
+    make test-fetch GAME=abcd1234    # fetch one game and show it (id or lichess URL)
+    make test-analyze GAME=abcd1234  # fetch + analyse, prints the per-move CSV (> file.csv to keep it)
