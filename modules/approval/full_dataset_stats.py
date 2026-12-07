@@ -53,8 +53,16 @@ def analyze_one(site: str) -> dict | None:
             timeout=20
         )
         pgn_resp.raise_for_status()
-        resp = requests.post(ANALYZER_URL, json={"pgn": pgn_resp.text}, timeout=600)
-        resp.raise_for_status()
+        # retry on 429
+        for attempt in range(5):
+            resp = requests.post(ANALYZER_URL, json={"pgn": pgn_resp.text}, timeout=600)
+            if resp.status_code == 429:
+                time.sleep(2 ** attempt)
+                continue
+            resp.raise_for_status()
+            break
+        else:
+            raise Exception("Too many 429s")
         df = pd.read_csv(StringIO(resp.text))
         if df.empty:
             return None
