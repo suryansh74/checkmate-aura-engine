@@ -1,13 +1,16 @@
 """
-Full-dataset stats collector (resumable).
+PART 1 - grow the persistent overall-stats CSV.
 
-  dataset CSV (site, score, ...)  ->  Lichess PGN  ->  Analyzer API  ->  outputs/approval/full_game_stats.csv
+  dataset row -> fetch game from Lichess -> Analyzer -> ONE summary row appended -> game thrown away
+
+Nothing but that one row per game is saved (no PGN, no per-move analysis is kept).
+Output: outputs/approval/full_game_stats.csv
 
 - Games get a stable `id` = their position in the dataset (first appearance of each game).
   Do not re-order the dataset file between runs.
-- The dataset is sorted best-first and can hold millions of games: each run analyses the next --max-games
-  games (default 2000) that are not in the stats CSV yet, best first. Stop it any way you like
-  (Ctrl+C, kill, crash, reboot): re-run the same command and it carries on, appending to the same CSV.
+- The dataset is sorted best-first and holds millions of games: each run analyses the next --max-games
+  games (default 2000) that are not in the CSV yet. Stop it any way you like (Ctrl+C, crash, reboot):
+  run the same command again and it carries on from where it stopped, appending to the same CSV.
 - highest/avg brilliant score come from the dataset's own `score` column (grouped per game).
 - Games that Lichess/Analyzer permanently reject (404, bad PGN) are saved as analysis_status=failed
   and skipped; use --retry-failed to try them again.
@@ -15,6 +18,7 @@ Full-dataset stats collector (resumable).
 
 Usage:
   python -m modules.approval.full_dataset_stats data/brilliants_no_stalemates.csv [--max-games N] [--retry-failed]
+  python -m modules.approval.full_dataset_stats data/brilliants_no_stalemates.csv --migrate-only
 """
 
 import argparse
@@ -65,9 +69,13 @@ def fetch_pgn(game_id: str) -> str:
     return _request("GET", LICHESS_EXPORT.format(game_id=game_id), timeout=20).text
 
 
+def analyze_pgn_csv(pgn: str) -> str:
+    """Analyzer API: PGN in, per-move CSV text out."""
+    return _request("POST", ANALYZER_URL, json={"pgn": pgn}, timeout=600).text
+
+
 def analyze_pgn(pgn: str) -> pd.DataFrame:
-    resp = _request("POST", ANALYZER_URL, json={"pgn": pgn}, timeout=600)
-    df = pd.read_csv(StringIO(resp.text))
+    df = pd.read_csv(StringIO(analyze_pgn_csv(pgn)))
     if df.empty:
         raise GameFailed("analyzer returned no moves")
     return df
