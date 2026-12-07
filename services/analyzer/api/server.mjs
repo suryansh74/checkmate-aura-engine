@@ -6,7 +6,7 @@ app.use(express.json({ limit: "2mb" }));
 app.use(express.text({ type: ["text/plain", "application/x-chess-pgn"], limit: "2mb" }));
 
 // Simple concurrency limiter (each request spawns its own Stockfish process)
-const MAX_CONCURRENT = Number(process.env.MAX_CONCURRENT || 2);
+const MAX_CONCURRENT = Number(process.env.MAX_CONCURRENT || 8);
 let running = 0;
 
 app.post("/analyze", async (req, res) => {
