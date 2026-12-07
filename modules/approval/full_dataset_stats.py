@@ -1,109 +1,152 @@
 """
-Full-dataset stats collector for Style 2 Approval.
-- Reads brilliants_no_stalemates.csv (or any large brilliant CSV)
-- Groups by game (site)
-- Calls Analyzer API for each unique game
-- Writes/appends to outputs/approval/full_game_stats.csv
-- Resumable: skips games already present in the output CSV
+Full-dataset stats collector (resumable).
+
+  dataset CSV (site, score, ...)  ->  Lichess PGN  ->  Analyzer API  ->  outputs/approval/full_game_stats.csv
+
+- Games get a stable `id` = their position in the dataset (first appearance of each game).
+  Do not re-order the dataset file between runs.
+- Resume = highest id already in the stats CSV + 1. Stop it any way you like
+  (Ctrl+C, kill, crash, reboot): re-run the same command and it carries on, appending to the same CSV.
+- highest/avg brilliant score come from the dataset's own `score` column (grouped per game).
+- Games that Lichess/Analyzer permanently reject (404, bad PGN) are saved as analysis_status=failed
+  and skipped; use --retry-failed to try them again.
+- If Lichess/Analyzer is unreachable or rate-limits too long, the run stops cleanly (nothing marked failed).
+
+Usage:
+  python -m modules.approval.full_dataset_stats data/brilliants_no_stalemates.csv [--max-games N] [--retry-failed]
 """
 
-import json
+import argparse
+import os
 import time
-from pathlib import Path
-import pandas as pd
-import requests
 from io import StringIO
 
-ANALYZER_URL = "http://localhost:3001/analyze"
-OUTPUT_PATH = Path("outputs/approval/full_game_stats.csv")
-OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+import pandas as pd
+import requests
 
-def load_existing_ids() -> set:
-    if not OUTPUT_PATH.exists():
-        return set()
-    try:
-        df = pd.read_csv(OUTPUT_PATH, usecols=["game_id"])
-        return set(df["game_id"].astype(str))
-    except Exception:
-        return set()
+from modules.approval import stats_store as store
 
-def analyze_one(pgn: str, game_id: str) -> dict | None:
-    try:
-        resp = requests.post(ANALYZER_URL, json={"pgn": pgn}, timeout=600)
-        resp.raise_for_status()
-        df = pd.read_csv(StringIO(resp.text))
-        if df.empty:
-            return None
+ANALYZER_URL = os.environ.get("ANALYZER_URL", "http://localhost:3001/analyze")
+LICHESS_EXPORT = "https://lichess.org/game/export/{game_id}?evals=0&clocks=0"
+LICHESS_DELAY = float(os.environ.get("LICHESS_DELAY", "0.3"))
 
-        brilliants = df[df["classification"].str.contains("brilliant", case=False, na=False)]
-        total_b = len(brilliants)
-        white_b = len(brilliants[brilliants["side"] == "white"])
-        black_b = len(brilliants[brilliants["side"] == "black"])
 
-        # Dataset score is not in Analyzer CSV; leave 0 unless joined later
-        highest = 0.0
-        avg = 0.0
+class TransientError(Exception):
+    """Service unreachable / rate-limited: stop the run, do not mark the game failed."""
 
-        total_moves = len(df)
-        white_acc = df["white_accuracy"].iloc[0] if "white_accuracy" in df.columns else None
-        black_acc = df["black_accuracy"].iloc[0] if "black_accuracy" in df.columns else None
-        overall_acc = df["overall_accuracy"].iloc[0] if "overall_accuracy" in df.columns else None
 
-        return {
-            "game_id": game_id,
-            "total_brilliants": total_b,
-            "white_brilliants": white_b,
-            "black_brilliants": black_b,
-            "highest_brilliant_score": highest,
-            "avg_brilliant_score": avg,
-            "total_moves": total_moves,
-            "white_accuracy": white_acc,
-            "black_accuracy": black_acc,
-            "overall_accuracy": overall_acc,
-        }
-    except Exception as e:
-        print(f"  failed {game_id}: {e}")
-        return None
+class GameFailed(Exception):
+    """Permanent problem with this game (404, invalid PGN)."""
 
-def run(csv_path: str, max_games: int | None = None):
-    print(f"Reading {csv_path} ...")
-    # Only need site column for unique games
-    df = pd.read_csv(csv_path, usecols=["site"])
-    unique_sites = df["site"].dropna().unique()
-    print(f"Unique games in dataset: {len(unique_sites)}")
 
-    done = load_existing_ids()
-    print(f"Already processed: {len(done)}")
-
-    pending = [s for s in unique_sites if s.rstrip("/").split("/")[-1] not in done]
-    if max_games:
-        pending = pending[:max_games]
-    print(f"Remaining to process: {len(pending)}\n")
-
-    results = []
-    for i, site in enumerate(pending, 1):
-        game_id = site.rstrip("/").split("/")[-1]
-        print(f"[{i}/{len(pending)}] {game_id}")
+def _request(method: str, url: str, *, retries: int = 5, **kwargs) -> requests.Response:
+    for attempt in range(retries):
         try:
-            pgn_resp = requests.get(
-                f"https://lichess.org/game/export/{game_id}?evals=0&clocks=0",
-                timeout=15
-            )
-            pgn_resp.raise_for_status()
-            stats = analyze_one(pgn_resp.text, game_id)
-            if stats:
-                results.append(stats)
-                # append immediately so progress is saved
-                pd.DataFrame([stats]).to_csv(
-                    OUTPUT_PATH, mode="a", header=not OUTPUT_PATH.exists(), index=False
-                )
-        except Exception as e:
-            print(f"  skip {game_id}: {e}")
-        time.sleep(0.3)  # be nice to Lichess
+            resp = requests.request(method, url, **kwargs)
+        except (requests.ConnectionError, requests.Timeout) as e:
+            raise TransientError(f"{url} unreachable: {e}")
+        if resp.status_code == 429 or resp.status_code >= 500:
+            wait = float(resp.headers.get("Retry-After", 60 if "lichess" in url else 5 * (attempt + 1)))
+            print(f"  {resp.status_code} from {url.split('/')[2]}, waiting {wait:.0f}s ({attempt + 1}/{retries})")
+            time.sleep(wait)
+            continue
+        if resp.status_code in (400, 404):
+            raise GameFailed(f"{resp.status_code} {resp.text[:120]!r}")
+        resp.raise_for_status()
+        return resp
+    raise TransientError(f"{url} kept failing, giving up for now")
 
-    print(f"\nFinished. Total rows in {OUTPUT_PATH}: {len(load_existing_ids())}")
+
+def fetch_pgn(game_id: str) -> str:
+    return _request("GET", LICHESS_EXPORT.format(game_id=game_id), timeout=20).text
+
+
+def analyze_pgn(pgn: str) -> pd.DataFrame:
+    resp = _request("POST", ANALYZER_URL, json={"pgn": pgn}, timeout=600)
+    df = pd.read_csv(StringIO(resp.text))
+    if df.empty:
+        raise GameFailed("analyzer returned no moves")
+    return df
+
+
+def build_stats(df: pd.DataFrame) -> dict:
+    brilliants = df[df["classification"].astype(str).str.lower() == "brilliant"]
+
+    def first(col):
+        return df[col].iloc[0] if col in df.columns else ""
+
+    return {
+        "total_brilliants": len(brilliants),
+        "white_brilliants": int((brilliants["side"] == "white").sum()),
+        "black_brilliants": int((brilliants["side"] == "black").sum()),
+        "total_moves": len(df),
+        "white_accuracy": first("white_accuracy"),
+        "black_accuracy": first("black_accuracy"),
+        "overall_accuracy": first("overall_accuracy"),
+    }
+
+
+def load_games(dataset_path: str) -> list[dict]:
+    """One entry per unique game, in dataset order, with its score stats from the dataset."""
+    df = pd.read_csv(dataset_path, usecols=lambda c: c in ("site", "score"))
+    df = df.dropna(subset=["site"])
+    df["game_id"] = df["site"].astype(str).str.rstrip("/").str.split("/").str[-1]
+    df["score"] = pd.to_numeric(df["score"], errors="coerce").fillna(0) if "score" in df else 0.0
+    grouped = df.groupby("game_id", sort=False)["score"].agg(["max", "mean"])
+    return [
+        {"id": i, "game_id": gid, "highest": float(row["max"]), "avg": round(float(row["mean"]), 2)}
+        for i, (gid, row) in enumerate(grouped.iterrows(), start=1)
+    ]
+
+
+def run(dataset_path: str, max_games: int | None = None, retry_failed: bool = False) -> None:
+    print(f"Reading {dataset_path} ...")
+    games = load_games(dataset_path)
+    print(f"Unique games in dataset: {len(games)}")
+
+    store.ensure_schema({g["game_id"]: g["id"] for g in games})
+    if retry_failed:
+        print(f"Re-queued {store.delete_failed()} failed games")
+        done = store.done_game_ids()
+        todo = [g for g in games if g["game_id"] not in done]
+    else:
+        start = store.next_id()
+        todo = [g for g in games if g["id"] >= start]
+
+    print(f"Resuming from id {todo[0]['id'] if todo else 'n/a'} - {len(todo)} games remaining")
+    if max_games:
+        todo = todo[:max_games]
+
+    saved = failed = 0
+    try:
+        for n, g in enumerate(todo, 1):
+            print(f"[{n}/{len(todo)}] id={g['id']} {g['game_id']}")
+            row = {"id": g["id"], "game_id": g["game_id"],
+                   "highest_brilliant_score": g["highest"], "avg_brilliant_score": g["avg"]}
+            try:
+                stats = build_stats(analyze_pgn(fetch_pgn(g["game_id"])))
+                row.update(stats, analysis_status=store.ANALYSIS_OK)
+                print(f"  {stats['total_brilliants']} brilliants, overall accuracy {stats['overall_accuracy']}")
+                saved += 1
+            except GameFailed as e:
+                print(f"  failed (saved as failed): {e}")
+                row.update(analysis_status=store.ANALYSIS_FAILED)
+                failed += 1
+            store.append_row(row)  # flushed to disk right now
+            time.sleep(LICHESS_DELAY)
+    except TransientError as e:
+        print(f"\nStopped: {e}\nProgress is saved - run the same command again to continue.")
+        return
+    except KeyboardInterrupt:
+        print("\nInterrupted. Progress is saved - run the same command again to continue.")
+        return
+    print(f"\nFinished. saved={saved} failed={failed} next id={store.next_id()}")
+
 
 if __name__ == "__main__":
-    # Change the path to your local copy of the dataset
-    DATASET = "data/brilliants_no_stalemates.csv"
-    run(DATASET, max_games=None)  # set a number if you want to test first
+    ap = argparse.ArgumentParser()
+    ap.add_argument("dataset", nargs="?", default="data/brilliants_no_stalemates.csv")
+    ap.add_argument("--max-games", type=int)
+    ap.add_argument("--retry-failed", action="store_true")
+    args = ap.parse_args()
+    run(args.dataset, args.max_games, args.retry_failed)
