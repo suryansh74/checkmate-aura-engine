@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Checkmate Aura — Style 2 / 3 Review</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #eee; }
+  header { padding: 16px 24px; background: #1a1a1a; display: flex; gap: 16px; align-items: center; }
+  button { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; }
+  .go { background: #0af; color: #000; }
+  .approve { background: #0a0; color: #fff; }
+  .reject { background: #c00; color: #fff; }
+  main { display: flex; gap: 24px; padding: 24px; }
+  #board { width: 480px; height: 480px; border: 2px solid #333; background: #333; }
+  #moves { flex: 1; max-height: 520px; overflow-y: auto; background: #1a1a1a; border-radius: 8px; padding: 12px; }
+  .move { padding: 4px 8px; cursor: pointer; border-radius: 4px; }
+  .move:hover, .move.active { background: #333; }
+  .brilliant { color: #0ff; font-weight: bold; }
+  .great, .critical { color: #0f0; }
+  .best, .excellent { color: #8f8; }
+  .inaccuracy { color: #ff0; }
+  .mistake { color: #f80; }
+  .blunder { color: #f00; }
+  #info { margin-top: 16px; }
+</style>
+</head>
+<body>
+<header>
+  <label>Style:
+    <select id="style">
+      <option value="2">Style 2 — Entertainment</option>
+      <option value="3">Style 3 — Static post</option>
+    </select>
+  </label>
+  <button class="go" onclick="loadTop()">Go — Load top game</button>
+  <span id="status"></span>
+</header>
+<main>
+  <div>
+    <div id="board"></div>
+    <div id="info"></div>
+    <div style="margin-top:12px">
+      <button class="approve" onclick="decide('approved')">Approve</button>
+      <button class="reject" onclick="decide('rejected')">Reject</button>
+    </div>
+  </div>
+  <div id="moves"></div>
+</main>
+<script>
+let moves = [];
+let ply = 0;
+let currentGame = null;
+
+async function loadTop() {
+  document.getElementById('status').textContent = 'Loading...';
+  // For demo: call analyzer with a sample or expect user to have stats
+  // In real use this would hit a local endpoint that returns the next pending game
+  const pgn = prompt('Paste PGN (or leave empty for demo)');
+  if (!pgn) return;
+  const res = await fetch('http://localhost:3001/analyze', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({pgn})
+  });
+  const csv = await res.text();
+  parseAndShow(csv, pgn);
+}
+
+function parseAndShow(csv, pgn) {
+  const lines = csv.trim().split('\n');
+  const headers = lines[0].split(',').map(h => h.replace(/"/g, ''));
+  moves = lines.slice(1).map(line => {
+    const vals = line.match(/(".*?"|[^,]+)/g).map(v => v.replace(/^"|"$/g, '').replace(/""/g, '"'));
+    const obj = {};
+    headers.forEach((h, i) => obj[h] = vals[i] || '');
+    return obj;
+  });
+  ply = 0;
+  currentGame = { pgn, moves };
+  render();
+  document.getElementById('status').textContent = `Loaded ${moves.length} moves`;
+}
+
+function render() {
+  const m = moves[ply] || {};
+  document.getElementById('board').innerHTML = `<div style="padding:20px;text-align:center">
+    <div style="font-size:24px;margin-bottom:8px">${m.san || 'Start'}</div>
+    <div style="font-family:monospace;font-size:14px;word-break:break-all">${m.fen || ''}</div>
+    <div style="margin-top:12px;color:#aaa">Use ← → arrow keys</div>
+  </div>`;
+  document.getElementById('info').innerHTML = `
+    <div>Ply ${ply + 1} / ${moves.length}</div>
+    <div>Side: ${m.side || ''}</div>
+    <div>Classification: <span class="${m.classification}">${m.classification || ''}</span></div>
+    <div>Eval: ${m.eval || ''}</div>
+  `;
+  const list = document.getElementById('moves');
+  list.innerHTML = moves.map((mv, i) => `
+    <div class="move ${i === ply ? 'active' : ''} ${mv.classification}" onclick="go(${i})">
+      ${mv.move_number} ${mv.san} <small>(${mv.classification})</small>
+    </div>
+  `).join('');
+}
+
+function go(i) { ply = i; render(); }
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' && ply < moves.length - 1) { ply++; render(); }
+  if (e.key === 'ArrowLeft' && ply > 0) { ply--; render(); }
+});
+
+function decide(status) {
+  if (!currentGame) return alert('No game loaded');
+  alert(`Marked as ${status}. (In real version this updates the stats CSV)`);
+  // TODO: POST to a local endpoint that updates story_status
+}
+</script>
+</body>
+</html>
