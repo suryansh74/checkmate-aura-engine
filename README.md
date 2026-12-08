@@ -28,6 +28,7 @@ python -m modules.game_selector.selector
 ```bash
 make collect N=500          # PART 1: analyse the next 500 dataset games into outputs/approval/full_game_stats.csv
 make select K=10            # PART 2: best 10 unused games, fetched + analysed move by move -> outputs/selected/
+make ui                     # game browser: pick a style, Go, review the best game on a board (http://localhost:8000)
 make test-top K=10          # test: which games would be selected (ids only)
 make test-fetch GAME=id     # test: fetch one game
 make test-analyze GAME=id   # test: fetch + analyse one game, prints the per-move CSV
