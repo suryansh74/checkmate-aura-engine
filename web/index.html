@@ -52,11 +52,16 @@ let ply = 0;
 let currentGame = null;
 
 async function loadTop() {
-  document.getElementById('status').textContent = 'Loading...';
-  // For demo: call analyzer with a sample or expect user to have stats
-  // In real use this would hit a local endpoint that returns the next pending game
-  const pgn = prompt('Paste PGN (or leave empty for demo)');
-  if (!pgn) return;
+  document.getElementById('status').textContent = 'Loading top game...';
+  const top = await fetch('/top').then(r => r.json());
+  if (top.error) {
+    document.getElementById('status').textContent = top.error;
+    return;
+  }
+  currentGame = top;
+  // Fetch full analysis CSV from Analyzer
+  const pgnRes = await fetch(`https://lichess.org/game/export/${top.game_id}?evals=0&clocks=0`);
+  const pgn = await pgnRes.text();
   const res = await fetch('http://localhost:3001/analyze', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
@@ -64,6 +69,7 @@ async function loadTop() {
   });
   const csv = await res.text();
   parseAndShow(csv, pgn);
+  document.getElementById('status').textContent = `Loaded ${top.game_id}`;
 }
 
 function parseAndShow(csv, pgn) {
@@ -111,7 +117,9 @@ document.addEventListener('keydown', e => {
 
 function decide(status) {
   if (!currentGame) return alert('No game loaded');
-  alert(`Marked as ${status}. (In real version this updates the stats CSV)`);
+  fetch('/decide', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({game_id: currentGame.game_id, status})})
+      .then(() => { document.getElementById('status').textContent = status; loadTop(); });
   // TODO: POST to a local endpoint that updates story_status
 }
 </script>
