@@ -52,24 +52,33 @@ let ply = 0;
 let currentGame = null;
 
 async function loadTop() {
-  document.getElementById('status').textContent = 'Loading top game...';
-  const top = await fetch('/top').then(r => r.json());
-  if (top.error) {
-    document.getElementById('status').textContent = top.error;
-    return;
+  const status = document.getElementById('status');
+  status.textContent = 'Loading top game...';
+  try {
+    const topRes = await fetch('/top');
+    const top = await topRes.json();
+    if (!topRes.ok || top.error) {
+      status.textContent = top.error || 'No pending games — check outputs/approval/full_game_stats.csv';
+      return;
+    }
+    currentGame = top;
+    status.textContent = 'Fetching PGN...';
+    const pgnRes = await fetch(`https://lichess.org/game/export/${top.game_id}?evals=0&clocks=0`);
+    if (!pgnRes.ok) { status.textContent = 'Lichess export failed'; return; }
+    const pgn = await pgnRes.text();
+    status.textContent = 'Analyzing...';
+    const res = await fetch('http://localhost:3001/analyze', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({pgn})
+    });
+    if (!res.ok) { status.textContent = 'Analyzer error ' + res.status; return; }
+    const csv = await res.text();
+    parseAndShow(csv, pgn);
+    status.textContent = `Loaded ${top.game_id}`;
+  } catch (e) {
+    status.textContent = 'Error: ' + e.message;
   }
-  currentGame = top;
-  // Fetch full analysis CSV from Analyzer
-  const pgnRes = await fetch(`https://lichess.org/game/export/${top.game_id}?evals=0&clocks=0`);
-  const pgn = await pgnRes.text();
-  const res = await fetch('http://localhost:3001/analyze', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({pgn})
-  });
-  const csv = await res.text();
-  parseAndShow(csv, pgn);
-  document.getElementById('status').textContent = `Loaded ${top.game_id}`;
 }
 
 function parseAndShow(csv, pgn) {
