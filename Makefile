@@ -20,7 +20,7 @@ K       ?= $(k)
 GAME    ?= $(game)
 COMPOSE := docker compose -f services/analyzer/docker-compose.yml
 
-.PHONY: help setup wintrchess analyzer-up analyzer-down collect select ui test-top test-fetch test-analyze status push
+.PHONY: help setup wintrchess analyzer-up analyzer-down collect select ui test-top test-fetch test-analyze status push spike-render spike-render
 
 help:
 	@echo Checkmate Aura Engine
@@ -82,6 +82,9 @@ ifeq ($(strip $(GAME)),)
 	$(error Usage: make test-analyze GAME=abcd1234)
 endif
 	$(PY) -m modules.approval.dev_tools analyze $(GAME)
+
+spike-render:
+	$(PY) spikes/renderer/run_spike.py $(if $(CSV),$(CSV),) $(if $(ID),--game-id $(ID),)
 
 status:
 	$(PY) -m modules.approval.status

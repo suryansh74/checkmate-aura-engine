@@ -1,0 +1,6 @@
+# only needed for the renderer test (spikes/renderer/run_spike.py); ffmpeg must be installed
+cairosvg
+numpy
+psutil
+playwright    # then: playwright install chromium
+Pillow
