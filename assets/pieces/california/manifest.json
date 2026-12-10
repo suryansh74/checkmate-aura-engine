@@ -1,0 +1,8 @@
+{
+ "name": "california",
+ "author": "Jerry S.",
+ "license": "CC BY-NC-SA 4.0",
+ "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+ "commercial_ok": false,
+ "source": "https://github.com/lichess-org/lila/tree/master/public/piece/california"
+}

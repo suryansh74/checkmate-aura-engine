@@ -19,6 +19,7 @@ Output: outputs/approval/full_game_stats.csv
 Usage:
   python -m modules.approval.full_dataset_stats data/brilliants_no_stalemates.csv [--max-games N] [--retry-failed]
   python -m modules.approval.full_dataset_stats data/brilliants_no_stalemates.csv --migrate-only
+  python -m modules.approval.full_dataset_stats --backfill --max-games 2000   (fills the game-level columns of old rows)
 """
 
 import argparse
@@ -34,7 +35,9 @@ import requests
 
 from modules.approval import stats_store as store
 
-ANALYZER_URL = os.environ.get("ANALYZER_URL", "http://localhost:3001/analyze")
+# Analysis is always local: python-chess + Stockfish 17.1 in this process (modules.analysis). The old WintrChess
+# Node API / MongoDB path was removed.
+_LOCAL_ENGINE = None
 LICHESS_EXPORT = "https://lichess.org/game/export/{game_id}?evals=0&clocks=0"
 LICHESS_DELAY = float(os.environ.get("LICHESS_DELAY", "0.3"))
 
@@ -69,9 +72,28 @@ def fetch_pgn(game_id: str) -> str:
     return _request("GET", LICHESS_EXPORT.format(game_id=game_id), timeout=20).text
 
 
+def _local_engine():
+    """One Stockfish process for the whole run (started on first use, closed at exit)."""
+    global _LOCAL_ENGINE
+    if _LOCAL_ENGINE is None:
+        import atexit
+        from modules.analysis.config import AnalysisConfig
+        from modules.analysis.engine import Engine
+        cfg = AnalysisConfig()
+        _LOCAL_ENGINE = (cfg, Engine(threads=cfg.threads, hash_mb=cfg.hash_mb, require_version=cfg.require_version,
+                                     cache_path=cfg.cache_path))
+        atexit.register(_LOCAL_ENGINE[1].close)
+    return _LOCAL_ENGINE
+
+
 def analyze_pgn_csv(pgn: str) -> str:
-    """Analyzer API: PGN in, per-move CSV text out."""
-    return _request("POST", ANALYZER_URL, json={"pgn": pgn}, timeout=600).text
+    """PGN in, per-move CSV text out (local Stockfish)."""
+    from modules.analysis.analyze import analyze_pgn as _analyze, to_csv
+    cfg, eng = _local_engine()
+    try:
+        return to_csv(_analyze(pgn, cfg, eng))
+    except ValueError as e:
+        raise GameFailed(str(e))
 
 
 def analyze_pgn(pgn: str) -> pd.DataFrame:
@@ -81,7 +103,24 @@ def analyze_pgn(pgn: str) -> pd.DataFrame:
     return df
 
 
-def build_stats(df: pd.DataFrame) -> dict:
+def build_stats(df: pd.DataFrame, pgn: str = "") -> dict:
+    """One CSV row of stats from the per-move analysis (+ the PGN headers for the game-level fields)."""
+    import io
+    import chess.pgn
+    from modules.analysis import game_stats
+    game = chess.pgn.read_game(io.StringIO(pgn)) if pgn else None
+    base = _basic_stats(df)
+    base.update(game_stats.summarize(df.fillna("").to_dict("records"), dict(game.headers) if game else {},
+                                     verify_depth=_verify_depth()))
+    return base
+
+
+def _verify_depth():
+    from modules.analysis.config import AnalysisConfig
+    return AnalysisConfig().verify_depth
+
+
+def _basic_stats(df: pd.DataFrame) -> dict:
     brilliants = df[df["classification"].astype(str).str.lower() == "brilliant"]
 
     def first(col):
@@ -223,9 +262,46 @@ def find_games(dataset_path: str, wanted: set[str]) -> tuple[list[dict], bool]:
         upto = min(max(upto, len(games)) * 4, CAP)
 
 
+def backfill(max_games: int = DEFAULT_BATCH) -> None:
+    """Fill the game-level columns (short_score, sacrifices, ...) of rows analysed before they existed.
+    Re-fetches each game and re-analyses it (engine results are cached, so it is much faster than the first run)."""
+    if store.ensure_header():
+        print("CSV header upgraded to the new columns (original saved as .bak)")
+    with store.locked():
+        rows = store.load()
+    todo = [r for r in rows if r.get("analysis_status") == store.ANALYSIS_OK and not r.get("short_score")][:max_games]
+    print(f"{len(todo)} rows without game-level fields (of {len(rows)} rows); filling up to {max_games}")
+    ok = failed = 0
+    try:
+        for n, r in enumerate(todo, 1):
+            gid = r["game_id"]
+            print(f"[{n}/{len(todo)}] id={r.get('id')} {gid}", flush=True)
+            try:
+                pgn = fetch_pgn(gid)
+                stats = build_stats(analyze_pgn(pgn), pgn)
+            except GameFailed as e:
+                print(f"  skipped: {e}")
+                failed += 1
+                continue
+            store.update_row(gid, stats)
+            ok += 1
+            print(f"  short_score {stats['short_score']}")
+            time.sleep(LICHESS_DELAY)
+    except TransientError as e:
+        print(f"\nStopped: {e}\nProgress is saved - run the same command again to continue.")
+        return
+    except KeyboardInterrupt:
+        print("\nInterrupted. Progress is saved - run the same command again to continue.")
+        return
+    left = len(todo) - ok - failed
+    print(f"\nBackfilled {ok}, skipped {failed}" + (f", {left} not reached" if left else "") + ". Run again for more rows if any remain.")
+
+
 def run(dataset_path: str, max_games: int | None = DEFAULT_BATCH, retry_failed: bool = False,
-        migrate_only: bool = False) -> None:
+        migrate_only: bool = False, backfill_old: bool = False) -> None:
     max_games = max_games or DEFAULT_BATCH
+    if backfill_old:
+        return backfill(max_games)
     done = store.done_game_ids()
     games, complete = find_games(dataset_path, done) if done else load_games(dataset_path, BLOCK)
     print(f"Dataset window: {len(games):,} games indexed" + ("" if complete else " (the dataset has more)"))
@@ -256,9 +332,11 @@ def run(dataset_path: str, max_games: int | None = DEFAULT_BATCH, retry_failed: 
             row = {"id": g["id"], "game_id": g["game_id"],
                    "highest_brilliant_score": g["highest"], "avg_brilliant_score": g["avg"]}
             try:
-                stats = build_stats(analyze_pgn(fetch_pgn(g["game_id"])))
+                pgn = fetch_pgn(g["game_id"])
+                stats = build_stats(analyze_pgn(pgn), pgn)
                 row.update(stats, analysis_status=store.ANALYSIS_OK)
-                print(f"  {stats['total_brilliants']} brilliants, overall accuracy {stats['overall_accuracy']}")
+                print(f"  {stats['total_brilliants']} brilliants, overall accuracy {stats['overall_accuracy']}, "
+                      f"short_score {stats['short_score']}")
                 saved += 1
             except GameFailed as e:
                 print(f"  failed (saved as failed): {e}")
@@ -283,5 +361,7 @@ if __name__ == "__main__":
     ap.add_argument("--retry-failed", action="store_true")
     ap.add_argument("--migrate-only", action="store_true",
                     help="upgrade an existing CSV (ids, story columns, dataset scores) and exit")
+    ap.add_argument("--backfill", action="store_true",
+                    help="fill the new game-level columns (short_score, sacrifices, ...) of already analysed rows")
     args = ap.parse_args()
-    run(args.dataset, args.max_games, args.retry_failed, args.migrate_only)
+    run(args.dataset, args.max_games, args.retry_failed, args.migrate_only, args.backfill)

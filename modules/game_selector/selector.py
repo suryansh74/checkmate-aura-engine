@@ -24,8 +24,6 @@ ANALYSIS_DIR = Path("outputs/analysis")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
 
-ANALYZER_URL = os.environ.get("ANALYZER_URL", "http://localhost:3001/analyze")
-
 def fetch_pgn(lichess_url: str) -> str:
     game_id = lichess_url.rstrip("/").split("/")[-1]
     url = f"https://lichess.org/game/export/{game_id}?evals=0&clocks=0"
@@ -34,16 +32,13 @@ def fetch_pgn(lichess_url: str) -> str:
     return resp.text
 
 def send_to_analyzer(pgn: str, game_id: str) -> str | None:
-    """POST PGN to analyzer API and save the returned CSV."""
+    """Analyse the PGN and save the per-move CSV."""
     try:
-        resp = requests.post(
-            ANALYZER_URL,
-            json={"pgn": pgn},
-            timeout=300,  # analysis can take time
-        )
-        resp.raise_for_status()
+        # local Stockfish 17.1
+        from modules.approval.full_dataset_stats import analyze_pgn_csv
+        text = analyze_pgn_csv(pgn)
         csv_path = ANALYSIS_DIR / f"{game_id}.csv"
-        csv_path.write_text(resp.text)
+        csv_path.write_text(text)
         return str(csv_path)
     except Exception as e:
         print(f"Analyzer failed for {game_id}: {e}")
@@ -56,7 +51,7 @@ def select_games(csv_path: str, min_score: float = 5.0, max_games: int = 2, excl
     total = len(filtered)
     
     print(f"Found {total} games to process (score >= {min_score}, max_games={max_games})")
-    print(f"Analyzer API: {ANALYZER_URL if call_analyzer else 'disabled'}\n")
+    print(f"Analyzer: {'local Stockfish' if call_analyzer else 'disabled'}\n")
 
     results = []
     failed = 0

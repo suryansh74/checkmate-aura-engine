@@ -1,0 +1,4 @@
+Piece set: chessnut
+Author: Alexis Luengas
+License: Apache-2.0 (https://github.com/LexLuengas/chessnut-pieces/blob/master/LICENSE.txt)
+Source: https://github.com/lichess-org/lila/tree/master/public/piece/chessnut (lichess-org/lila COPYING.md)

@@ -1,0 +1,19 @@
+{
+  "note": "Famous sacrifices that always count as brilliant (aura_brilliant), matched by position (EPD before the move) + move. Add entries for historic sacs where the engine rules disagree.",
+  "overrides": [
+    {
+      "epd": "r4rk1/1b2bppp/ppq1p3/2ppB2n/5P2/1P1BP3/P1PPQ1PP/R4RK1 w - -",
+      "uci": "d3h7",
+      "label": "15.Bxh7+",
+      "game": "Lasker - Bauer, Amsterdam 1889",
+      "reason": "First half of the famous double bishop sacrifice; WintrChess rates it only 'great' because 16.Qxh5+ regains the knight."
+    },
+    {
+      "epd": "r4rk1/1b2bpp1/ppq1p3/2ppB2Q/5P2/1P2P3/P1PP2PP/R4RK1 w - -",
+      "uci": "e5g7",
+      "label": "17.Bxg7",
+      "game": "Lasker - Bauer, Amsterdam 1889",
+      "reason": "Second bishop sacrifice of the double bishop sacrifice."
+    }
+  ]
+}
