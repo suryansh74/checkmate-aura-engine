@@ -53,7 +53,7 @@ function engineLinesFor(fen, infos) {
     }));
 }
 
-export async function analyzePgn(pgn, { depth = 14, onProgress } = {}) {
+export async function analyzePgn(pgn, { depth = Number(process.env.DEFAULT_DEPTH || 14), onProgress } = {}) {
     const { history, startFen } = parsePgn(pgn);
 
     // Build mainline state tree
@@ -77,8 +77,11 @@ export async function analyzePgn(pgn, { depth = 14, onProgress } = {}) {
 
     // Evaluate every position with Stockfish (MultiPV 2)
     const engine = new StockfishEngine();
+    let engineVersion = "unknown";
     try {
         await engine.ready();
+        engineVersion = engine.version;
+        if (!engineVersion.startsWith("Stockfish 17")) console.warn(`[analyzer] expected Stockfish 17.1, got ${engineVersion}`);
         const nodes = getNodeChain(root);
         for (let i = 0; i < nodes.length; i++) {
             const n = nodes[i];
@@ -112,7 +115,8 @@ export async function analyzePgn(pgn, { depth = 14, onProgress } = {}) {
             best_move: top?.moves[0]?.san ?? "",
             move_accuracy: node.state.accuracy != null ? node.state.accuracy.toFixed(1) : "",
             opening: node.state.opening ?? "",
-            fen: node.state.fen
+            fen: node.state.fen,
+            engine_version: engineVersion
         };
     });
 
