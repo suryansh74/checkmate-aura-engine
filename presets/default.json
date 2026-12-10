@@ -1,0 +1,116 @@
+{
+ "version": 1,
+ "duration": 15.0,
+ "canvas": {
+  "bg": {
+   "mode": "solid",
+   "color": "#050a12",
+   "color2": "#16294a"
+  },
+  "frame": {
+   "show": true,
+   "color": "#cda848",
+   "bracket_color": "#d4ae43",
+   "inner_color": "#3a382e"
+  },
+  "watermark": {
+   "show": true,
+   "text": "Checkmate Aura",
+   "color": "#e8e8ee",
+   "size": 30,
+   "x": 40,
+   "y": 90
+  }
+ },
+ "board": {
+  "light": "#ebdfc3",
+  "dark": "#2b5587",
+  "coords": true,
+  "flip": "auto",
+  "border": {
+   "width": 0,
+   "color": "#cda848"
+  }
+ },
+ "pieces": {
+  "set": "cburnett",
+  "scale": 1.0
+ },
+ "arrows": {
+  "show": true,
+  "color": "#f03c32",
+  "opacity": 0.9,
+  "thickness": 1.0,
+  "solution": {
+   "show": false,
+   "color": "#28d4b4"
+  },
+  "per": {}
+ },
+ "markers": [],
+ "captions": {
+  "hook1": {
+   "show": true,
+   "text": "{SIDE} TO MOVE",
+   "font": "Poppins-Black",
+   "size": 78,
+   "color": "#faca4c",
+   "y": 281,
+   "stroke": 0,
+   "stroke_color": "#000000",
+   "shadow": true
+  },
+  "hook2": {
+   "show": true,
+   "text": "CAN YOU FIND IT?",
+   "font": "Poppins-Black",
+   "size": 78,
+   "color": "#28d4b4",
+   "y": 363,
+   "stroke": 0,
+   "stroke_color": "#000000",
+   "shadow": true
+  },
+  "info1": {
+   "show": true,
+   "text": "{threat}",
+   "font": "Poppins-Black",
+   "size": 54,
+   "color": "#28d4b4",
+   "y": 1474,
+   "stroke": 0,
+   "stroke_color": "#000000",
+   "shadow": true
+  },
+  "info2": {
+   "show": true,
+   "text": "{main}",
+   "font": "Poppins-Black",
+   "size": 54,
+   "color": "#faca4c",
+   "y": 1557,
+   "y_solo": 1515,
+   "stroke": 0,
+   "stroke_color": "#000000",
+   "shadow": true
+  },
+  "cta": {
+   "show": false,
+   "text": "FOLLOW FOR MORE PUZZLES",
+   "font": "Poppins-SemiBold",
+   "size": 44,
+   "color": "#ffffff",
+   "y": 1730,
+   "stroke": 0,
+   "stroke_color": "#000000",
+   "shadow": true
+  }
+ },
+ "music": {
+  "track": "auto",
+  "start": null,
+  "volume": 1.0,
+  "lufs": -14.0,
+  "fade": 1.2
+ }
+}

@@ -49,6 +49,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}
 @keyframes s{to{transform:rotate(360deg)}}
 .legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:10px;font-size:12px;color:var(--muted)}
 </style></head><body>
+<script src="/static/nav.js"></script>
 <header>
   <h1>♟ Checkmate Aura</h1>
   <label>Style <select id="style"></select></label>
@@ -176,7 +177,8 @@ function renderGame(){
   const pill=el("span",{class:"pill "+(c.decision||"pending")},c.decision||"pending");$("gpill").replaceChildren(pill);
   $("gmeta").textContent=[h.Opening||game.moves.map(m=>m.opening).filter(Boolean).pop(),h.Event,h.Date,h.TimeControl&&("TC "+h.TimeControl),`lichess.org/${c.game_id}`].filter(Boolean).join("  ·  ");
   const S=game.summary,st=$("gstats");st.replaceChildren();
-  for(const [k,v] of [["brilliant moves",c.total_brilliants],["best brilliant score",c.highest_brilliant_score],["white accuracy",S.white_accuracy],["black accuracy",S.black_accuracy],["plies",game.moves.length],["dataset id",c.id]]){
+  const yn=x=>x===""||x==null?null:(String(x)==="True"?"yes":"no");
+  for(const [k,v] of [["short score",c.short_score||null],["brilliant moves",c.total_brilliants],["winner's brilliants",c.winner_brilliants||null],["best sacrifice",c.best_sac_piece?c.best_sac_piece+(c.sac_material?" ("+c.sac_material+")":""):null],["only moves",c.short_score?c.only_move_count:null],["ends in mate",yn(c.ends_in_mate)],["comeback",yn(c.comeback)],["best brilliant score",c.highest_brilliant_score],["white accuracy",S.white_accuracy],["black accuracy",S.black_accuracy],["plies",game.moves.length],["dataset id",c.id]]){
     const d=el("div",{class:"stat"});d.appendChild(el("b",{},String(v??"-")));d.appendChild(el("span",{},k));st.appendChild(d)}
   const cn=$("gcounts");cn.replaceChildren(el("span",{class:"h"},"Move types"),el("span",{class:"h"},"White"),el("span",{class:"h"},"Black"));
   for(const k of Object.keys(CLS)){const w=S.counts.white[k]||0,b=S.counts.black[k]||0;if(!w&&!b)continue;

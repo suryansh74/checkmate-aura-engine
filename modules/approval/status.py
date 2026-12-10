@@ -3,32 +3,38 @@
 import json
 import os
 import sys
-import urllib.request
 from pathlib import Path
 
 from modules.approval import stats_store as store
 
-ANALYZER_HEALTH = os.environ.get("ANALYZER_URL", "http://localhost:3001/analyze").rsplit("/", 1)[0] + "/health"
 SELECTED_DIR = Path(os.environ.get("SELECTED_DIR", "outputs/selected"))
 DATASET = Path(os.environ.get("DATASET", "data/brilliants_no_stalemates.csv"))
 
 
-def analyzer_up() -> bool:
+
+def local_engine_status() -> tuple[bool, str]:
     try:
-        with urllib.request.urlopen(ANALYZER_HEALTH, timeout=3) as r:
-            return r.status == 200
-    except Exception:
-        return False
+        from modules.analysis.engine import find_stockfish, probe_version
+        path = find_stockfish()
+        v = probe_version(path)
+        return v.startswith("Stockfish 17.1"), f"{v} ({path})"
+    except Exception as e:
+        return False, str(e)
+
+
+def analyzer_up() -> bool:
+    return local_engine_status()[0]
 
 
 def main() -> int:
     if "--health" in sys.argv:
-        up = analyzer_up()
-        print(f"Analyzer API {'is UP' if up else 'is DOWN'} ({ANALYZER_HEALTH})" + ("" if up else "  -> run: make analyzer-up"))
-        return 0 if up else 1
+        ok, info = local_engine_status()
+        print(f"Engine {'is READY' if ok else 'is NOT ready'}: {info}" + ("" if ok else "  -> run: ./setup.sh"))
+        return 0 if ok else 1
 
     print(f"Dataset:         {'found' if DATASET.exists() else 'MISSING'}  {DATASET}")
-    print(f"Analyzer API:    {'UP' if analyzer_up() else 'DOWN  (make analyzer-up)'}")
+    ok, info = local_engine_status()
+    print(f"Engine:          {'READY' if ok else 'NOT READY  (run ./setup.sh)'}  {info}")
 
     with store.locked():
         rows = store.load()

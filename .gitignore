@@ -7,8 +7,12 @@ outputs/
 *.png
 .venv/
 node_modules/
-# WintrChess source is downloaded by `make wintrchess` (never commit it)
-services/analyzer/wintrchess/*
-!services/analyzer/wintrchess/Dockerfile.local
-services/analyzer/wintrchess-lib/
-services/analyzer/.wintrchess-*/
+
+# Stockfish binary from scripts/get_stockfish.py
+bin/
+
+# music: audio is never committed (only README + library.csv)
+music/*
+!music/README.md
+!music/library.csv
+!assets/pieces/**/*.png

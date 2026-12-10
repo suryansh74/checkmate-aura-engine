@@ -1,0 +1,4 @@
+Piece set: fantasy
+Author: Maurizio Monge
+License: MIT (https://github.com/maurimo/chess-art/blob/main/LICENSE)
+Source: https://github.com/lichess-org/lila/tree/master/public/piece/fantasy (lichess-org/lila COPYING.md)
