@@ -1,0 +1,66 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;padding:0;background:#000;overflow:hidden}
+#root{position:relative;width:1080px;height:1920px;overflow:hidden;font-family:"DejaVu Sans","Segoe UI",Arial,sans-serif;font-weight:700}
+#world{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:0 0}
+#world div,#world img{position:absolute}
+.cap{position:absolute;left:0;width:1080px;text-align:center;white-space:pre;paint-order:stroke fill;color:#fff;line-height:1.12}
+</style></head><body><div id="root"><div id="world"></div>
+<div id="flash" style="position:absolute;left:0;top:0;width:1080px;height:1920px;opacity:0"></div>
+<div id="caps"></div>
+<div id="footer" style="position:absolute;left:0;width:1080px;text-align:center;color:rgba(255,255,255,.75);font-size:40px"></div></div>
+<script>
+let SC=null,PIECES=null,pieceEls=[],hl=[],badge=null,ring=null,capEls=[];
+const rgb=a=>`rgb(${a[0]},${a[1]},${a[2]})`,clamp01=x=>Math.max(0,Math.min(1,x));
+const easeOutCubic=u=>1-Math.pow(1-u,3),easeOutBack=(u,s=1.9)=>{u-=1;return 1+(s+1)*u*u*u+s*u*u};
+const world=document.getElementById("world"),flashEl=document.getElementById("flash"),footer=document.getElementById("footer"),capsBox=document.getElementById("caps");
+function div(parent,css){const d=document.createElement("div");Object.assign(d.style,css);parent.appendChild(d);return d}
+function setScene(scene,pieces){
+  SC=scene;PIECES=pieces;const SQ=SC.sq;
+  world.replaceChildren();capsBox.replaceChildren();
+  div(world,{left:0,top:0,width:"1080px",height:"1920px",background:`linear-gradient(${SC.theme.bg1},${SC.theme.bg2})`});
+  div(world,{left:SC.bx+"px",top:SC.by+"px",width:SQ*8+"px",height:SQ*8+"px",boxShadow:"0 14px 36px rgba(0,0,0,.6)"});
+  for(let f=0;f<8;f++)for(let r=0;r<8;r++){const [x,y]=SC.square_xy[String.fromCharCode(97+f)+(r+1)];
+    div(world,{left:x+"px",top:y+"px",width:SQ+"px",height:SQ+"px",background:(f+r)%2===0?SC.theme.dark:SC.theme.light})}
+  hl=[0,1].map(()=>div(world,{width:SQ+"px",height:SQ+"px",background:rgb(SC.theme.hl),opacity:0}));
+  pieceEls=SC.pieces.map(p=>{const i=document.createElement("img");i.style.width=SQ+"px";i.style.height=SQ+"px";i.style.filter=SC.piece_css||"none";i.src=PIECES[p.sym];world.appendChild(i);return i});
+  badge=div(world,{width:"60px",height:"60px",borderRadius:"50%",border:"3px solid #fff",boxSizing:"border-box",color:"#fff",textAlign:"center",lineHeight:"54px",fontSize:"28px",display:"none"});
+  ring=div(world,{borderRadius:"50%",boxSizing:"border-box",display:"none"});
+  const cs=SC.caption_style;
+  capEls=SC.captions.map(c=>{const d=document.createElement("div");d.className="cap";d.textContent=(c.lines||[c.text]).join("\n");d.style.display="none";
+    d.style.textShadow=cs.glow||"none";capsBox.appendChild(d);return d});
+  footer.textContent=SC.footer;footer.style.top=(SC.h-150-24)+"px";
+  render(0);
+}
+function pieceXY(p,t){let [x,y]=SC.square_xy[p.start],sym=p.sym;
+  for(const s of p.segs){if(t>=s.t1)[x,y]=SC.square_xy[s.to];else if(t>=s.t0){const u=easeOutCubic((t-s.t0)/(s.t1-s.t0));const a=SC.square_xy[s.from],b=SC.square_xy[s.to];x=a[0]+(b[0]-a[0])*u;y=a[1]+(b[1]-a[1])*u}}
+  if(p.promo&&t>=p.promo.t)sym=p.promo.sym;
+  return [x,y,p.vanish===null||t<p.vanish,sym]}
+function render(t){
+  if(!SC)return;const SQ=SC.sq;
+  let cur=null;for(const m of SC.moves)if(t>=m.t)cur=m;
+  hl.forEach((h,i)=>{if(cur){const a=clamp01((t-cur.t)/0.15);const [x,y]=SC.square_xy[i?cur.to:cur.from];h.style.left=x+"px";h.style.top=y+"px";h.style.opacity=(150/255*a).toFixed(3)}else h.style.opacity=0});
+  SC.pieces.forEach((p,i)=>{const [x,y,vis,sym]=pieceXY(p,t);const e=pieceEls[i];e.style.display=vis?"block":"none";e.style.transform=`translate(${x}px,${y}px)`;if(e.dataset.sym!==sym){e.dataset.sym=sym;e.src=PIECES[sym]}});
+  badge.style.display="none";
+  if(SC.badges.enabled&&cur&&SC.cls_colors[cur.cls]){const u=(t-cur.t-cur.dur)/0.30;if(u>=0){const s=easeOutBack(clamp01(u))*SC.badges.scale;const [x,y]=SC.square_xy[cur.to];
+    Object.assign(badge.style,{display:"block",left:(x+SQ-20-30)+"px",top:(y+20-30)+"px",background:SC.cls_colors[cur.cls],transform:`scale(${s})`});badge.textContent=SC.cls_text[cur.cls]}}
+  const rg=SC.ring,ru=(t-rg.t)/rg.dur;ring.style.display="none";
+  if(SC.effects.ring&&ru>=0&&ru<=1){const [x,y]=SC.square_xy[rg.sq],cx=x+SQ/2,cy=y+SQ/2,rad=SQ*(0.4+1.9*easeOutCubic(ru));
+    Object.assign(ring.style,{display:"block",left:(cx-rad)+"px",top:(cy-rad)+"px",width:rad*2+"px",height:rad*2+"px",border:`10px solid ${rgb(rg.color)}`,opacity:1-ru})}
+  const c=SC.camera;let z=1;
+  if(c.zoom>1&&t>=c.t0&&t<=c.t1+c.t_out){if(t<c.t0+c.t_in)z=1+(c.zoom-1)*easeOutCubic((t-c.t0)/c.t_in);else if(t<=c.t1)z=c.zoom;else z=c.zoom-(c.zoom-1)*easeOutCubic((t-c.t1)/c.t_out)}
+  let tf="";const sh=SC.effects.shake,su=(t-SC.climax_t)/0.4;
+  if(sh>0&&su>=0&&su<=1){const d=(1-su)*sh;tf+=`translate(${(d*Math.sin(t*95)).toFixed(1)}px,${(d*Math.cos(t*83)).toFixed(1)}px) `}
+  if(z>1.001){const [fx0,fy0]=SC.square_xy[c.focus],fx=fx0+SQ/2,fy=fy0+SQ/2,cw=SC.w/z,ch=SC.h/z;
+    const x0=Math.min(Math.max(fx-(fx/SC.w)*cw,0),SC.w-cw),y0=Math.min(Math.max(fy-(fy/SC.h)*ch,0),SC.h-ch);
+    tf+=`scale(${z}) translate(${-x0}px,${-y0}px)`}
+  world.style.transform=tf||"none";
+  let fa=0,fc=[255,255,255];for(const f of SC.flashes){const u=(t-f.t)/f.dur;if(u>=0&&u<=1){fa=f.strength*Math.pow(1-u,2);fc=f.color}}
+  flashEl.style.opacity=fa;flashEl.style.background=rgb(fc);
+  const cs=SC.caption_style;
+  SC.captions.forEach((cp,i)=>{const e=capEls[i];if(t>=cp.t0&&t<=cp.t1){const ain=clamp01((t-cp.t0)/0.2),aout=clamp01((cp.t1-t)/0.15),s=0.75+0.25*easeOutBack(ain),size=Math.round(cp.size*s);
+    const nl=(cp.lines||[cp.text]).length;e.style.display="block";e.style.fontSize=size+"px";e.style.top=(230+150-size*1.12*nl/2)+"px";
+    e.style.color=cp.color||cs.color;e.style.opacity=Math.min(ain*1.5,aout);e.style.webkitTextStroke=(2*Math.max(4,size/14))+"px "+cs.stroke}else e.style.display="none"});
+}
+window.setScene=setScene;window.render=render;window.__ready=true;
+if(window.SCENE)setScene(window.SCENE,window.PIECES);
+</script></body></html>

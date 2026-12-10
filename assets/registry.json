@@ -1,0 +1,284 @@
+{
+  "boards": [
+    {
+      "id": "classic",
+      "name": "Classic wood",
+      "status": "approved",
+      "builtin": true,
+      "light": "#f0d9b5",
+      "dark": "#b58863",
+      "hl": [
+        205,
+        210,
+        106
+      ]
+    },
+    {
+      "id": "green",
+      "name": "Tournament green",
+      "status": "approved",
+      "builtin": true,
+      "light": "#eeeed2",
+      "dark": "#769656",
+      "hl": [
+        246,
+        246,
+        105
+      ]
+    },
+    {
+      "id": "blue",
+      "name": "Slate blue",
+      "status": "approved",
+      "builtin": true,
+      "light": "#dee3e6",
+      "dark": "#8ca2ad",
+      "hl": [
+        170,
+        215,
+        235
+      ]
+    },
+    {
+      "id": "night",
+      "name": "Night",
+      "status": "approved",
+      "builtin": true,
+      "light": "#c9c9d6",
+      "dark": "#4a4a6a",
+      "hl": [
+        120,
+        200,
+        255
+      ]
+    }
+  ],
+  "pieces": [
+    {
+      "id": "cburnett",
+      "name": "Classic (cburnett)",
+      "status": "approved",
+      "builtin": true,
+      "css": "",
+      "credit": "Colin M.L. Burnett pieces via python-chess (GPL-3.0+)"
+    },
+    {
+      "id": "cburnett-neon",
+      "name": "Classic + neon glow",
+      "status": "approved",
+      "builtin": true,
+      "css": "drop-shadow(0 0 12px rgba(0,255,255,.75))",
+      "credit": "Colin M.L. Burnett pieces via python-chess (GPL-3.0+)"
+    }
+  ],
+  "badges": [
+    {
+      "id": "classic",
+      "name": "Move-type badges",
+      "status": "approved",
+      "builtin": true,
+      "enabled": true,
+      "scale": 1.0
+    },
+    {
+      "id": "big",
+      "name": "Big badges",
+      "status": "approved",
+      "builtin": true,
+      "enabled": true,
+      "scale": 1.45
+    },
+    {
+      "id": "none",
+      "name": "No badges",
+      "status": "approved",
+      "builtin": true,
+      "enabled": false,
+      "scale": 1.0
+    }
+  ],
+  "effects": [
+    {
+      "id": "impact",
+      "name": "Impact (ring + flash + zoom)",
+      "status": "approved",
+      "builtin": true,
+      "ring": true,
+      "flash": 0.5,
+      "zoom": 1.08,
+      "shake": 0
+    },
+    {
+      "id": "shake",
+      "name": "Impact + screen shake",
+      "status": "approved",
+      "builtin": true,
+      "ring": true,
+      "flash": 0.5,
+      "zoom": 1.08,
+      "shake": 14
+    },
+    {
+      "id": "subtle",
+      "name": "Subtle (ring + light zoom)",
+      "status": "approved",
+      "builtin": true,
+      "ring": true,
+      "flash": 0.0,
+      "zoom": 1.03,
+      "shake": 0
+    },
+    {
+      "id": "none",
+      "name": "No effects",
+      "status": "approved",
+      "builtin": true,
+      "ring": false,
+      "flash": 0.0,
+      "zoom": 1.0,
+      "shake": 0
+    }
+  ],
+  "backgrounds": [
+    {
+      "id": "night-purple",
+      "name": "Night purple",
+      "status": "approved",
+      "builtin": true,
+      "bg1": "#1b1038",
+      "bg2": "#0b0618"
+    },
+    {
+      "id": "midnight",
+      "name": "Midnight blue",
+      "status": "approved",
+      "builtin": true,
+      "bg1": "#0b132b",
+      "bg2": "#1c2541"
+    },
+    {
+      "id": "ember",
+      "name": "Ember",
+      "status": "approved",
+      "builtin": true,
+      "bg1": "#2b0a0a",
+      "bg2": "#0d0303"
+    },
+    {
+      "id": "charcoal",
+      "name": "Charcoal",
+      "status": "approved",
+      "builtin": true,
+      "bg1": "#2a2a2e",
+      "bg2": "#0e0e10"
+    }
+  ],
+  "captions": [
+    {
+      "id": "bold-white",
+      "name": "Bold white",
+      "status": "approved",
+      "builtin": true,
+      "color": "#ffffff",
+      "stroke": "#000000",
+      "glow": ""
+    },
+    {
+      "id": "neon",
+      "name": "Neon cyan",
+      "status": "approved",
+      "builtin": true,
+      "color": "#7ffcff",
+      "stroke": "#001a1f",
+      "glow": "0 0 18px #00e5ff"
+    },
+    {
+      "id": "yellow",
+      "name": "Hype yellow",
+      "status": "approved",
+      "builtin": true,
+      "color": "#ffd400",
+      "stroke": "#1a1200",
+      "glow": ""
+    }
+  ],
+  "packs": [
+    {
+      "id": "classic-impact",
+      "name": "Classic Impact",
+      "status": "approved",
+      "builtin": true,
+      "boards": "classic",
+      "pieces": "cburnett",
+      "badges": "classic",
+      "effects": "impact",
+      "backgrounds": "night-purple",
+      "captions": "bold-white"
+    },
+    {
+      "id": "night-neon",
+      "name": "Night Neon",
+      "status": "approved",
+      "builtin": true,
+      "boards": "night",
+      "pieces": "cburnett-neon",
+      "badges": "classic",
+      "effects": "shake",
+      "backgrounds": "midnight",
+      "captions": "neon"
+    },
+    {
+      "id": "clean-green",
+      "name": "Clean Green",
+      "status": "approved",
+      "builtin": true,
+      "boards": "green",
+      "pieces": "cburnett",
+      "badges": "classic",
+      "effects": "subtle",
+      "backgrounds": "charcoal",
+      "captions": "yellow"
+    }
+  ],
+  "music": [
+    {
+      "id": "metronome-144",
+      "name": "Test metronome",
+      "status": "approved",
+      "builtin": true,
+      "artist": "synthetic",
+      "source": "test",
+      "bpm": 144,
+      "first_beat": 0.0,
+      "drop": null,
+      "credit": "",
+      "file": ""
+    },
+    {
+      "id": "metronome-128",
+      "name": "Test metronome",
+      "status": "approved",
+      "builtin": true,
+      "artist": "synthetic",
+      "source": "test",
+      "bpm": 128,
+      "first_beat": 0.0,
+      "drop": null,
+      "credit": "",
+      "file": ""
+    },
+    {
+      "id": "metronome-160",
+      "name": "Test metronome",
+      "status": "approved",
+      "builtin": true,
+      "artist": "synthetic",
+      "source": "test",
+      "bpm": 160,
+      "first_beat": 0.0,
+      "drop": null,
+      "credit": "",
+      "file": ""
+    }
+  ]
+}

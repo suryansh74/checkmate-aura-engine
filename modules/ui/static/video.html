@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Make a Short - Checkmate Aura</title>
+<style>
+:root{--bg:#161512;--panel:#262421;--panel2:#1f1d1a;--line:#3a3733;--text:#e8e6e1;--muted:#9a968e;--accent:#81b64c;--bad:#ca3431;--warn:#f0b43c;--teal:#1baca6}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel2)}
+header h1{font-size:16px;margin:0 8px 0 0}a{color:var(--accent);text-decoration:none}
+select,button,input[type=text],input[type=number]{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:7px 10px}
+button{cursor:pointer}button:hover:not(:disabled){border-color:var(--accent)}button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--accent);border-color:var(--accent);color:#10200a;font-weight:700}
+main{display:grid;grid-template-columns:380px minmax(320px,1fr);gap:18px;padding:18px;max-width:1200px;margin:0 auto;align-items:start}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+h2{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+.meta{color:var(--muted);font-size:12.5px}
+#pvwrap{width:324px;height:576px;margin:0 auto;position:relative;border-radius:8px;overflow:hidden;background:#000}
+#pv{position:absolute;left:0;top:0;width:1080px;height:1920px;border:0;transform:scale(.3);transform-origin:0 0}
+.transport{display:flex;gap:10px;align-items:center;margin-top:10px}
+.transport input[type=range]{flex:1}
+#beats{position:relative;height:14px;margin:2px 0 0 62px;margin-right:0}
+#beats i{position:absolute;top:4px;width:1px;height:6px;background:#6b675f}
+#beats i.hit{top:0;height:14px;width:2px;background:var(--teal)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+label.f select,label.f input{min-width:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hook{display:flex;gap:9px;align-items:flex-start;padding:7px 4px;border-bottom:1px solid #2f2d29;cursor:pointer}
+.hook b{display:block;letter-spacing:.02em}.hook span.u{display:block;color:var(--muted);font-size:12px}
+.pill{font-size:11px;border:1px solid var(--line);border-radius:20px;padding:1px 8px;color:var(--muted);margin-left:6px;font-weight:400}
+.pill.fact{color:var(--accent);border-color:var(--accent)}.pill.idea{color:var(--warn);border-color:var(--warn)}
+.msg{margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);color:var(--muted)}
+.msg.warn{color:var(--warn)}.msg.bad{color:var(--bad)}.msg.ok{color:var(--accent)}
+.plan b{color:var(--text)}.plan div{margin:3px 0}
+progress{width:100%;height:10px;accent-color:var(--accent)}
+details summary{cursor:pointer;color:var(--muted);margin-top:10px}
+video{width:100%;max-width:324px;display:block;margin:10px auto 0;border-radius:8px;background:#000}
+.ver{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;padding:3px 0}
+</style></head><body>
+<header>
+  <a href="/">← Game browser</a>
+  <h1 id="title">Make a Short</h1>
+  <span class="meta" id="sub"></span>
+  <span style="flex:1"></span>
+  <span class="meta" id="saved"></span>
+  <button id="save">Save</button>
+</header>
+<main>
+  <section>
+    <div class="card">
+      <div id="pvwrap"><iframe id="pv" src="/video/scene.html" title="preview"></iframe></div>
+      <div class="transport">
+        <button id="play" style="width:78px">▶ Play</button>
+        <input type="range" id="scrub" min="0" max="150" value="0" step="1">
+        <span class="meta" id="time" style="min-width:86px;text-align:right">0.00 / 0.00 s</span>
+      </div>
+      <div id="beats"></div>
+      <div class="row"><label class="meta"><input type="checkbox" id="sound" checked> test beat sound in preview</label>
+        <span class="meta" id="info"></span></div>
+      <div id="warnings"></div>
+    </div>
+    <div class="card plan"><h2>Music plan (for the YouTube app)</h2><div id="plan" class="meta">–</div></div>
+    <div class="card">
+      <h2>Render</h2>
+      <div class="row"><button class="primary" id="render">Render MP4</button>
+        <label class="meta"><input type="checkbox" id="withbeat"> include the test beat (to check sync)</label></div>
+      <div id="rstatus"></div>
+      <video id="player" controls style="display:none"></video>
+      <div id="versions"></div>
+    </div>
+  </section>
+  <section>
+    <div class="card"><h2>1 · Moment</h2>
+      <div class="grid2">
+        <label class="f">Key move<select id="climax"></select></label>
+        <label class="f">…or ply number<input type="number" id="plyIn" min="1"></label>
+        <label class="f">Moves before it<input type="number" id="before" min="0" max="40"></label>
+        <label class="f">Moves after it<input type="number" id="after" min="0" max="20"></label>
+        <label class="f">Pace before the key move<select id="pace"><option value="1">fast - 1 beat per move</option><option value="2">calm - 2 beats per move</option></select></label>
+      </div>
+      <div class="meta" id="momentinfo" style="margin-top:8px"></div>
+    </div>
+    <div class="card"><h2>2 · Hook (first seconds)</h2>
+      <div id="hooks"></div>
+      <div class="row"><button id="ideas">More ideas (Groq)</button><span class="meta" id="ideasnote"></span></div>
+      <div id="hookmsg"></div>
+    </div>
+    <div class="card"><h2>3 · Look</h2>
+      <label class="f">Style pack<select id="pack"></select></label>
+      <div class="grid2" id="looks" style="margin-top:10px"></div>
+      <div class="meta" style="margin-top:8px">Each picker overrides the pack on its own. “from pack” follows the pack.</div>
+    </div>
+    <div class="card"><h2>4 · Music</h2>
+      <label class="f">Track<select id="music"></select></label>
+      <div class="meta" id="trackinfo" style="margin-top:6px"></div>
+      <details id="addbox"><summary>+ Add a track</summary>
+        <div class="grid2" style="margin-top:8px">
+          <label class="f">Name *<input type="text" id="t_name"></label>
+          <label class="f">Artist<input type="text" id="t_artist"></label>
+          <label class="f">Source<select id="t_source"></select></label>
+          <label class="f">BPM *<input type="number" id="t_bpm" step="0.1"></label>
+          <label class="f">First beat (s into the track)<input type="number" id="t_first" step="0.01" placeholder="0"></label>
+          <label class="f">Drop (s into the track)<input type="number" id="t_drop" step="0.01" placeholder="optional"></label>
+        </div>
+        <label class="f" style="margin-top:8px">Credit line for the description<input type="text" id="t_credit"></label>
+        <div class="row"><button id="t_add">Add track</button><span class="meta" id="t_msg"></span></div>
+      </details>
+    </div>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const gid=new URLSearchParams(location.search).get("game");
+const KINDS=[["boards","Board"],["pieces","Pieces"],["badges","Move-type badges"],["effects","Effects"],["backgrounds","Background"],["captions","Caption style"]];
+let cfg={climax_ply:null,before:3,after:2,pace:1,hook_id:"",hook_text:"",pack:null,overrides:{},music:null};
+let reg=null,pieces=null,built=null,seq=0,timer=null,t=0,playing=false,raf=0,actx=null,t0wall=0,t0scene=0,ideas=[],opts=null,frameReady=false;
+function el(tag,attrs={},text){const e=document.createElement(tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!==undefined)e.textContent=text;return e}
+function say(box,text,cls=""){box.replaceChildren();if(text){const d=el("div",{class:"msg "+cls},text);box.appendChild(d)}}
+async function api(path,opt){const r=await fetch(path,opt);let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw new Error(j.detail||j.error||r.statusText);return j}
+const post=(p,b)=>api(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
+function fill(sel,items,value,first){sel.replaceChildren();if(first!==undefined)sel.appendChild(el("option",{value:""},first));
+  for(const x of items)sel.appendChild(el("option",{value:x.id},x.name+(x.status==="draft"?" (draft)":"")));sel.value=value||""}
+
+// ---------- refresh: ask the server for the scene for the current choices ----------
+function later(){clearTimeout(timer);timer=setTimeout(refresh,220)}
+async function refresh(){
+  const my=++seq;
+  try{const r=await post(`/api/video/${gid}/scene`,cfg);if(my!==seq)return;built=r;apply()}
+  catch(e){if(my===seq){say($("warnings"),e.message,"bad");$("render").disabled=true}}
+}
+function apply(){
+  const r=built,A=r.applied;$("render").disabled=!!(opts&&opts.render_problem);
+  $("title").textContent=`Make a Short · ${r.game.white||"White"} vs ${r.game.black||"Black"}`;
+  $("sub").textContent=`${r.game.result||""} · lichess.org/${gid}`;
+  // moment
+  const cl=$("climax");cl.replaceChildren();
+  for(const m of r.moments)cl.appendChild(el("option",{value:m.ply},`${m.move_number} ${m.san} - ${m.cls} (${m.side})`));
+  if(!r.moments.some(m=>m.ply===A.climax_ply))cl.appendChild(el("option",{value:A.climax_ply},`ply ${A.climax_ply} (no brilliant/great move in this game)`));
+  cl.value=A.climax_ply;$("plyIn").value=A.climax_ply;$("plyIn").max=r.limits.plies;
+  $("before").value=A.before;$("before").max=r.limits.max_before;$("after").value=A.after;$("after").max=r.limits.max_after;$("pace").value=A.pace;
+  const sc=r.scene;
+  $("momentinfo").textContent=`plies ${sc.window[0]}–${sc.window[1]} of ${r.limits.plies} · ${sc.duration.toFixed(1)} s · ${sc.bpm} BPM · key move arrives at ${sc.climax_t.toFixed(2)} s`;
+  // hooks
+  renderHooks();
+  // look
+  fill($("pack"),reg.packs,cfg.pack||reg.packs[0].id);cfg.pack=$("pack").value;
+  const lk=$("looks");lk.replaceChildren();
+  for(const [kind,label] of KINDS){const w=el("label",{class:"f"},label);const s=el("select",{});
+    const packItem=reg[kind].find(x=>x.id===(reg.packs.find(p=>p.id===cfg.pack)||{})[kind]);
+    fill(s,reg[kind],cfg.overrides[kind]||"","— from pack: "+(packItem?packItem.name:"")+" —");
+    s.onchange=()=>{if(s.value)cfg.overrides[kind]=s.value;else delete cfg.overrides[kind];later()};w.appendChild(s);lk.appendChild(w)}
+  // music
+  const ms=$("music");ms.replaceChildren();
+  for(const x of reg.music)ms.appendChild(el("option",{value:x.id},`${x.name} · ${x.bpm} BPM${x.status==="draft"?" (draft)":""}`));
+  ms.value=r.track_id;cfg.music=r.track_id;
+  const tr=reg.music.find(x=>x.id===r.track_id);
+  $("trackinfo").textContent=tr?`${opts.sources[tr.source]||tr.source} · first beat ${tr.first_beat||0} s · drop ${tr.drop==null?"not set":tr.drop+" s"}${tr.artist?" · "+tr.artist:""}`:"";
+  // plan
+  const P=r.plan,pb=$("plan");pb.replaceChildren();
+  const line=(label,val)=>{const d=el("div");d.appendChild(el("b",{},label+" "));d.appendChild(document.createTextNode(val));pb.appendChild(d)};
+  line("Track:",`${P.track}${P.artist?" - "+P.artist:""} (${P.source_label})`);
+  line("BPM:",String(P.bpm));
+  line("Start the sound at:",P.start_at==null?"- (see warning)":`${P.start_at.toFixed(2)} s into the track`);
+  if(P.credit)line("Description credit:",P.credit);
+  for(const n of P.notes)pb.appendChild(el("div",{class:"meta"},"• "+n));
+  // warnings / info
+  const w=$("warnings");w.replaceChildren();for(const x of r.warnings)w.appendChild(el("div",{class:"msg warn"},x));
+  $("info").textContent=`${sc.moves.length} moves · ${sc.duration.toFixed(1)} s`;
+  // preview
+  $("scrub").max=Math.round(sc.duration*sc.fps);t=Math.min(t,sc.duration);setFrameScene();drawBeats();seek(t);
+}
+function renderHooks(){
+  const box=$("hooks");box.replaceChildren();const r=built;
+  const mk=(id,text,uses,kind,checked,onpick)=>{const row=el("label",{class:"hook"});const rd=el("input",{type:"radio",name:"hook"});rd.checked=checked;
+    const b=el("div");const h=el("b",{},text);h.appendChild(el("span",{class:"pill "+(kind==="fact"?"fact":kind==="idea"?"idea":"")},kind==="fact"?"verified":kind==="idea"?"idea":"question"));
+    b.appendChild(h);if(uses&&uses.length)b.appendChild(el("span",{class:"u"},"uses: "+uses.join(" · ")));row.append(rd,b);rd.onchange=onpick;box.appendChild(row)};
+  const custom=!!cfg.hook_text;
+  for(const o of r.hook_options)mk(o.id,o.text,o.uses,o.kind,!custom&&r.hook_id===o.id,()=>{cfg.hook_id=o.id;cfg.hook_text="";later()});
+  for(const text of ideas)mk("idea",text,["checked against the verified facts"],"idea",custom&&cfg.hook_text===text,()=>{cfg.hook_text=text;later()});
+  const row=el("label",{class:"hook"});const rd=el("input",{type:"radio",name:"hook"});const inp=el("input",{type:"text",placeholder:"Write your own hook",style:"flex:1"});
+  const known=r.hook_options.some(o=>o.text===cfg.hook_text)||ideas.includes(cfg.hook_text);
+  rd.checked=custom&&!known;if(rd.checked)inp.value=cfg.hook_text;
+  const use=()=>{cfg.hook_text=inp.value.trim().toUpperCase();if(cfg.hook_text)later()};
+  rd.onchange=()=>{if(inp.value.trim())use();else inp.focus()};inp.oninput=()=>{rd.checked=true;clearTimeout(inp._t);inp._t=setTimeout(use,350)};
+  row.append(rd,inp);box.appendChild(row);
+}
+
+// ---------- preview player ----------
+const frame=$("pv");
+function setFrameScene(){const w=frame.contentWindow;if(w&&w.setScene&&pieces&&built){w.setScene(built.scene,pieces);frameReady=true}}
+frame.addEventListener("load",()=>{if(built)setFrameScene()});
+function seek(x){t=Math.max(0,Math.min(built?built.scene.duration:0,x));const w=frame.contentWindow;if(w&&w.render)w.render(t);
+  $("scrub").value=Math.round(t*(built?built.scene.fps:30));$("time").textContent=`${t.toFixed(2)} / ${(built?built.scene.duration:0).toFixed(2)} s`}
+function drawBeats(){const b=$("beats");b.replaceChildren();if(!built)return;const sc=built.scene;
+  for(const bt of sc.beat_times)b.appendChild(Object.assign(el("i"),{style:`left:${bt/sc.duration*100}%`}));
+  for(const it of sc.impacts)b.appendChild(Object.assign(el("i",{class:"hit"}),{style:`left:${it/sc.duration*100}%`}))}
+$("scrub").oninput=e=>{if(playing)pause();seek(+e.target.value/built.scene.fps)};
+function pause(){playing=false;cancelAnimationFrame(raf);$("play").textContent="▶ Play";if(actx){actx.close();actx=null}}
+function startAudio(from){
+  const C=window.AudioContext||window.webkitAudioContext;actx=new C();const sc=built.scene,now=actx.currentTime+0.05;
+  const noise=actx.createBuffer(1,actx.sampleRate*0.3,actx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const hit=(time,f0,f1,dec,g)=>{const o=actx.createOscillator(),gn=actx.createGain();o.frequency.setValueAtTime(f0,time);o.frequency.exponentialRampToValueAtTime(f1,time+0.12);
+    gn.gain.setValueAtTime(g,time);gn.gain.exponentialRampToValueAtTime(0.001,time+dec);o.connect(gn).connect(actx.destination);o.start(time);o.stop(time+dec+0.05)};
+  const tick=(time,g)=>{const s=actx.createBufferSource(),gn=actx.createGain(),hp=actx.createBiquadFilter();s.buffer=noise;hp.type="highpass";hp.frequency.value=6000;
+    gn.gain.setValueAtTime(g,time);gn.gain.exponentialRampToValueAtTime(0.001,time+0.05);s.connect(hp).connect(gn).connect(actx.destination);s.start(time);s.stop(time+0.08)};
+  for(const bt of [0,...sc.beat_times]){if(bt>=from){hit(now+bt-from,150,48,0.28,0.9)}if(bt+sc.beat/2>=from)tick(now+bt+sc.beat/2-from,0.18)}
+  for(const it of sc.impacts)if(it>=from)hit(now+it-from,90,34,1.0,1.0);
+}
+$("play").onclick=()=>{if(!built)return;if(playing){pause();return}
+  if(t>=built.scene.duration-0.02)t=0;playing=true;$("play").textContent="⏸ Pause";t0wall=performance.now();t0scene=t;
+  if($("sound").checked)startAudio(t);
+  const step=()=>{if(!playing)return;const nt=t0scene+(performance.now()-t0wall)/1000;
+    if(nt>=built.scene.duration){seek(built.scene.duration);pause();return}seek(nt);raf=requestAnimationFrame(step)};raf=requestAnimationFrame(step)};
+
+// ---------- controls ----------
+$("climax").onchange=e=>{cfg.climax_ply=+e.target.value;cfg.hook_text="";later()};
+$("plyIn").onchange=e=>{cfg.climax_ply=+e.target.value;cfg.hook_text="";later()};
+$("before").onchange=e=>{cfg.before=+e.target.value;later()};$("after").onchange=e=>{cfg.after=+e.target.value;later()};
+$("pace").onchange=e=>{cfg.pace=+e.target.value;later()};
+$("pack").onchange=e=>{cfg.pack=e.target.value;cfg.overrides={};later()};
+$("music").onchange=e=>{cfg.music=e.target.value;later()};
+$("ideas").onclick=async()=>{say($("hookmsg"),"Asking the language model…");
+  try{const r=await post(`/api/video/${gid}/hook-ideas`,{climax_ply:built.applied.climax_ply});ideas=r.ideas;
+    say($("hookmsg"),r.ideas.length?`${r.ideas.length} ideas from ${r.model}; each was checked against the verified facts.`:"No usable ideas came back (every line was rejected by the fact check). Try again.",r.ideas.length?"ok":"warn");renderHooks()}
+  catch(e){say($("hookmsg"),e.message,"warn")}};
+$("t_add").onclick=async()=>{const v=id=>$(id).value.trim();
+  try{const tr=await post("/api/video/music",{name:v("t_name"),artist:v("t_artist"),source:$("t_source").value,bpm:v("t_bpm")||null,first_beat:v("t_first")||null,drop:v("t_drop")||null,credit:v("t_credit")});
+    opts=await api("/api/video/options");reg=opts.registry;cfg.music=tr.id;$("t_msg").textContent="Added.";$("addbox").open=false;
+    for(const id of ["t_name","t_artist","t_bpm","t_first","t_drop","t_credit"])$(id).value="";refresh()}
+  catch(e){$("t_msg").textContent=e.message}};
+$("save").onclick=async()=>{try{const r=await post(`/api/video/${gid}/project`,cfg);$("saved").textContent="Saved "+r.saved_at.replace("T"," ")}catch(e){$("saved").textContent=e.message}};
+
+// ---------- render ----------
+let rpoll=null;
+async function loadVersions(){try{const r=await api(`/api/video/${gid}/project`);const v=$("versions");v.replaceChildren();
+  if(r.versions.length)v.appendChild(el("h2",{style:"margin-top:14px"},"Versions"));
+  for(const x of r.versions.slice().reverse()){const d=el("div",{class:"ver"});const a=el("a",{href:"#"},x.name);a.onclick=ev=>{ev.preventDefault();play(x.name)};
+    d.appendChild(a);d.appendChild(el("span",{class:"meta"},`${x.size_kb} KB · ${(x.made||"").replace("T"," ")}${x.summary?" · "+x.summary:""}`));v.appendChild(d)}
+  if(r.versions.length&&$("player").style.display==="none")play(r.versions[r.versions.length-1].name);return r}catch(e){}}
+function play(name){const p=$("player");p.style.display="block";p.src=`/api/video/${gid}/file/${name}?${Date.now()}`}
+$("render").onclick=async()=>{$("render").disabled=true;say($("rstatus"),"");
+  try{await post(`/api/video/${gid}/render`,{config:cfg,with_beat:$("withbeat").checked});pollRender()}catch(e){say($("rstatus"),e.message,"bad");$("render").disabled=false}};
+function pollRender(){clearInterval(rpoll);rpoll=setInterval(async()=>{try{const s=await api(`/api/video/${gid}/render/status`);const box=$("rstatus");box.replaceChildren();
+  if(s.state==="working"){const p=el("progress",{max:s.total||1,value:s.done||0});box.append(p,el("div",{class:"meta"},`Rendering ${s.name}: frame ${s.done||0} / ${s.total||"…"}`))}
+  else{clearInterval(rpoll);$("render").disabled=false;
+    if(s.state==="done"){say(box,`${s.name} is ready (${s.seconds} s).`,"ok");await loadVersions();play(s.name)}
+    else if(s.state==="error")say(box,s.message,"bad")}}catch(e){clearInterval(rpoll);say($("rstatus"),e.message,"bad");$("render").disabled=false}},800)}
+
+// ---------- start ----------
+(async()=>{
+  if(!gid){say($("warnings"),"No game selected. Open a game in the game browser and press “Use for video”.","bad");return}
+  try{opts=await api("/api/video/options");reg=opts.registry;pieces=await api("/api/video/pieces");
+    const src=$("t_source");for(const k in opts.sources)src.appendChild(el("option",{value:k},opts.sources[k]));src.value="shorts-library";
+    if(!opts.llm_available){$("ideas").disabled=true;$("ideasnote").textContent="Set GROQ_API_KEY in .env to enable."}else $("ideasnote").textContent="model: "+opts.llm_model;
+    if(opts.render_problem){$("render").disabled=true;say($("rstatus"),opts.render_problem,"warn")}
+    const pr=await api(`/api/video/${gid}/project`);if(pr.project)Object.assign(cfg,pr.project.config);
+    await refresh();await loadVersions()}
+  catch(e){say($("warnings"),e.message,"bad")}
+})();
+</script></body></html>

@@ -23,9 +23,13 @@ from modules.approval import decisions
 from modules.approval import full_dataset_stats as collector
 from modules.approval import select_top_games as sel
 from modules.approval import stats_store as store
+from modules.ui import video_routes
+from modules.video import hooks as _hooks
 
 STATIC = Path(__file__).parent / "static"
+_hooks.load_dotenv()                          # GROQ_API_KEY etc. from .env (git-ignored)
 app = FastAPI(title="Checkmate Aura - game browser")
+app.include_router(video_routes.router)
 
 # Styles = content recipes. Only styles that have data behind them are enabled.
 STYLES = [

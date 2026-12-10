@@ -90,7 +90,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}
       <div class="row">
         <button id="skip" disabled>Next suggestion</button>
         <button id="rejectbtn" disabled>Reject…</button>
-        <button id="use" disabled title="Next step: build the Short from this game">Use for video →</button>
+        <button id="use" disabled title="Pick moment, hook, look and music for a Short">Use for video →</button>
       </div>
       <div id="reject" class="row">
         <select id="reason">
@@ -187,7 +187,7 @@ function renderGame(){
     tr.appendChild(el("td",{class:"n"},String(Math.floor(i/2)+1)));
     for(const m of [w,b]){const td=el("td",{class:"m"});if(m){td.dataset.ply=m.ply;td.appendChild(badge(m.classification));td.appendChild(document.createTextNode(" "+m.san));td.onclick=()=>go(m.ply)}tr.appendChild(td)}
     t.appendChild(tr)}
-  ["skip","rejectbtn","use"].forEach(i=>$(i).disabled=false);$("use").disabled=true;
+  ["skip","rejectbtn","use"].forEach(i=>$(i).disabled=false);
   cur=0;drawBoard()}
 
 async function loadGame(id,fetchIt){
@@ -229,6 +229,7 @@ $("cancelreject").onclick=()=>{$("reject").style.display="none"};
 $("confirmreject").onclick=async()=>{const reason=$("reason").value+($("reasontext").value?": "+$("reasontext").value:"");
   await api("/api/decision",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({game_id:candidate.game_id,status:"rejected",reason})});
   $("reject").style.display="none";$("reasontext").value="";await refreshRejected();goNext()};
+$("use").onclick=()=>{if(candidate)location.href="/video?game="+candidate.game_id};
 $("first").onclick=()=>go(0);$("prev").onclick=()=>go(cur-1);$("next").onclick=()=>go(cur+1);$("last").onclick=()=>go(1e9);
 $("flip").onclick=()=>{flipped=!flipped;if(game)drawBoard()};$("showbest").onchange=()=>{if(game)drawBoard()};
 $("play").onclick=()=>{if(!game)return;if(timer){clearInterval(timer);timer=null;$("play").textContent="▶ Play";return}
