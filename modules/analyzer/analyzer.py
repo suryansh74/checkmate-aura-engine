@@ -1,4 +1,8 @@
 """
+LEGACY - kept for its HTML report. New work should use the analysis core:
+    python -m modules.analysis analyze game.pgn
+Engine lookup, Threads/Hash and accuracy now come from modules.analysis (Stockfish 17.1, win% accuracy).
+
 Module 2: Analyzer (stricter + dual scoring)
 - Real material drop >= 2 after recapture sequence
 - Must be near-best (gap <= 30 cp) AND keep advantage (>= +30 cp)
@@ -31,8 +35,13 @@ ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
 HTML_DIR.mkdir(parents=True, exist_ok=True)
 CSV_PATH = ANALYSIS_DIR / "brilliants.csv"
 
-STOCKFISH_PATH = os.environ.get("STOCKFISH_PATH", "stockfish")
-DEPTH = 14
+from modules.analysis.accuracy import game_accuracy, move_accuracy, win_loss
+from modules.analysis.config import AnalysisConfig
+from modules.analysis.engine import find_stockfish, score_cp
+
+_CFG = AnalysisConfig()
+STOCKFISH_PATH = os.environ.get("STOCKFISH_PATH") or find_stockfish()
+DEPTH = _CFG.verify_depth
 GAP_CP = 30
 MIN_ADV_CP = 30
 MIN_DROP = 2
@@ -42,7 +51,7 @@ PIECE_VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, 
 def get_engine():
     try:
         engine = chess.engine.SimpleEngine.popen_uci(STOCKFISH_PATH)
-        engine.configure({"Threads": 2, "Hash": 128})
+        engine.configure({"Threads": _CFG.threads, "Hash": _CFG.hash_mb})
         return engine
     except Exception as e:
         raise RuntimeError(f"Stockfish error: {e}")
@@ -122,32 +131,25 @@ def analyse_best_gap(engine, board, played):
         return False, 0, 0
 
 def calculate_accuracy(engine, board, moves):
-    white_loss = black_loss = 0
-    white_moves = black_moves = 0
+    """Win-percentage accuracy (same formula as modules.analysis.accuracy); mates are clamped."""
+    accs = {chess.WHITE: [], chess.BLACK: []}
     temp = board.copy()
     for move in moves:
-        is_white = temp.turn == chess.WHITE
-        try:
-            info = engine.analyse(temp, chess.engine.Limit(depth=12))
-            best_cp = info["score"].pov(temp.turn).score(mate_score=10000)
-            temp.push(move)
-            info2 = engine.analyse(temp, chess.engine.Limit(depth=12))
-            played_cp = info2["score"].pov(not temp.turn).score(mate_score=10000)
-            loss = max(0, best_cp - played_cp)
-            if is_white:
-                white_loss += loss
-                white_moves += 1
-            else:
-                black_loss += loss
-                black_moves += 1
-        except Exception:
-            temp.push(move)
-    def acc(loss, n):
-        if n == 0: return 100.0
-        return max(0, min(100, round(100 - (loss / n) / 10, 1)))
-    w = acc(white_loss, white_moves)
-    b = acc(black_loss, black_moves)
-    return w, b, round((w + b) / 2, 1)
+        mover = temp.turn
+        info = engine.analyse(temp, chess.engine.Limit(depth=_CFG.scan_depth), game=object())
+        best_cp = score_cp(info["score"], mover)
+        temp.push(move)
+        if temp.is_checkmate():
+            played_cp = 10000
+        elif temp.is_game_over():
+            played_cp = 0
+        else:
+            info2 = engine.analyse(temp, chess.engine.Limit(depth=_CFG.scan_depth), game=object())
+            played_cp = score_cp(info2["score"], mover)
+        accs[mover].append(move_accuracy(win_loss(best_cp, played_cp)))
+    w = game_accuracy(accs[chess.WHITE]) or 100.0
+    b = game_accuracy(accs[chess.BLACK]) or 100.0
+    return w, b, game_accuracy(accs[chess.WHITE] + accs[chess.BLACK]) or 100.0
 
 def ply_to_move_number(ply, is_white):
     n = (ply + 1) // 2
