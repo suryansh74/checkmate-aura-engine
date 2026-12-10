@@ -1,10 +1,13 @@
-"""Checkmate Aura Studio - local web UI for Shorts (style 3 puzzle now; styles 2 and 1 plug in later).
+"""Puzzle Studio (style 3 now; styles 2 and 1 become more tabs later) - routes mounted into the game-browser app.
+
+One app, one server: modules/ui/server.py calls install(app), so the studio lives at http://127.0.0.1:8000/studio
+next to the game browser (/). Page /studio, API /studio/api/*, finished videos /studio/files/*, music /studio/music-files/*.
 
 Everything reuses the same code as the CLI: modules.shorts.puzzle.{source,verify,pipeline,render}. The live preview is
 the final frame renderer (render_from_config), so what you see is what the MP4 shows.
 
-Security: binds to 127.0.0.1; every request must carry a localhost Host header; writes also need the page's
-X-Requested-With header and a same-origin Origin (blocks DNS-rebinding and other websites posting to it).
+Security: the app is published on 127.0.0.1 only; every request must carry a localhost Host header; studio writes also
+need the page's X-Requested-With header and a same-origin Origin (blocks DNS rebinding and other websites posting to it).
 """
 
 import io
@@ -14,7 +17,7 @@ import re
 import threading
 from pathlib import Path
 
-from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -26,7 +29,8 @@ from modules.studio import jobs
 
 STATIC = Path(__file__).parent / "static"
 OUT = pipeline.OUT
-app = FastAPI(title="Checkmate Aura Studio")
+router = APIRouter(prefix="/studio")
+PREFIX = "/studio"
 
 _ENGINE = None
 _ENGINE_LOCK = threading.Lock()
@@ -37,17 +41,23 @@ AUDIO_EXT = {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac", ".opus"}
 
 # ---- security -----------------------------------------------------------------------------------------------
 
-@app.middleware("http")
 async def guard(request: Request, call_next):
     host = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]")
     if host not in ("127.0.0.1", "localhost", "::1"):
         return JSONResponse({"error": "localhost only"}, status_code=403)
-    if request.method not in ("GET", "HEAD"):
+    if request.method not in ("GET", "HEAD") and request.url.path.startswith(PREFIX + "/"):
         origin = request.headers.get("origin")
         if (origin and origin.split("://", 1)[-1] != request.headers.get("host")) or \
                 request.headers.get("x-requested-with") != "studio":
             return JSONResponse({"error": "blocked cross-site request"}, status_code=403)
     return await call_next(request)
+
+
+def install(app: FastAPI) -> None:
+    """Mount the studio into the game-browser app."""
+    app.middleware("http")(guard)
+    app.include_router(router)
+    app.mount(PREFIX + "/static", StaticFiles(directory=STATIC), name="studio-static")
 
 
 def bad(msg: str, code: int = 400):
@@ -108,7 +118,7 @@ def music_rows() -> list[dict]:
         ok = bool(r.get("file")) and lib.track_path(r).exists()
         out.append({"file": r["file"], "title": r["title"], "artist": r["artist"], "license": r["license"],
                     "credit": r["credit"], "used": int(r.get("used_count") or 0), "available": ok,
-                    "url": f"/music-files/{r['file']}" if ok else None})
+                    "url": f"{PREFIX}/music-files/{r['file']}" if ok else None})
     return out
 
 
@@ -116,23 +126,20 @@ def result_json(res: dict) -> dict:
     d = res["mp4"].parent
     v = int(res["mp4"].stat().st_mtime)
     m = res["meta"]
-    return {"id": res["id"], "video_url": f"/files/{res['id']}/{res['mp4'].name}?v={v}",
-            "thumb_url": f"/files/{res['id']}/{res['thumb'].name}?v={v}", "qc": res["qc"], "secs": round(res["secs"], 1),
+    return {"id": res["id"], "video_url": f"{PREFIX}/files/{res['id']}/{res['mp4'].name}?v={v}",
+            "thumb_url": f"{PREFIX}/files/{res['id']}/{res['thumb'].name}?v={v}", "qc": res["qc"], "secs": round(res["secs"], 1),
             "meta": {k: m[k] for k in ("title", "description", "pinned_comment", "text_source")},
             "mp4_path": str(res["mp4"]), "folder": str(d)}
 
 
 # ---- pages / catalog ----------------------------------------------------------------------------------------
 
-@app.get("/")
+@router.get("")
 def index():
     return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
 
 
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
-
-
-@app.get("/api/catalog")
+@router.get("/api/catalog")
 def catalog():
     flt = source.Filter()
     return {"default_config": C.normalize(None), "fonts": C.fonts(), "pieces": C.piece_sets(),
@@ -145,7 +152,7 @@ def catalog():
 
 # ---- presets ------------------------------------------------------------------------------------------------
 
-@app.get("/api/presets/{name}")
+@router.get("/api/presets/{name}")
 def get_preset(name: str):
     try:
         return C.load_preset(name)
@@ -153,7 +160,7 @@ def get_preset(name: str):
         bad(str(e), 404)
 
 
-@app.put("/api/presets/{name}")
+@router.put("/api/presets/{name}")
 def put_preset(name: str, cfg: dict = Body(...)):
     try:
         return {"name": C.save_preset(name, cfg), "presets": C.list_presets()}
@@ -161,7 +168,7 @@ def put_preset(name: str, cfg: dict = Body(...)):
         bad(str(e))
 
 
-@app.delete("/api/presets/{name}")
+@router.delete("/api/presets/{name}")
 def del_preset(name: str):
     try:
         C.delete_preset(name)
@@ -178,7 +185,7 @@ def _download(update):
     return {"db_ready": True}
 
 
-@app.post("/api/puzzle/random")
+@router.post("/api/puzzle/random")
 def puzzle_random(body: dict = Body(default={})):
     if not source.DB_FILE.exists():
         return JSONResponse({"download_job": jobs.submit("download puzzle database", _download)}, status_code=202)
@@ -188,7 +195,7 @@ def puzzle_random(body: dict = Body(default={})):
         bad(str(e))
 
 
-@app.post("/api/puzzle/custom")
+@router.post("/api/puzzle/custom")
 def puzzle_custom(body: dict = Body(...)):
     try:
         p = source.custom(str(body.get("fen", "")).strip(), str(body.get("solution", "")))
@@ -199,13 +206,13 @@ def puzzle_custom(body: dict = Body(...)):
     return prep
 
 
-@app.post("/api/puzzle/arrows")
+@router.post("/api/puzzle/arrows")
 def puzzle_arrows(prep: dict = Body(...)):
     p, v = pipeline.unpack(prep)
     return {"arrows": [{"from": a, "to": b, "key": k} for a, b, k in render.arrow_items(p, v)]}
 
 
-@app.post("/api/preview")
+@router.post("/api/preview")
 def preview(body: dict = Body(...), w: int = 540):
     try:
         p, v = pipeline.unpack(body["prepared"])
@@ -221,7 +228,7 @@ def preview(body: dict = Body(...), w: int = 540):
     return Response(buf.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
-@app.post("/api/metadata")
+@router.post("/api/metadata")
 def meta_draft(body: dict = Body(...)):
     try:
         return pipeline.draft_metadata(body["prepared"], body.get("config"))
@@ -236,7 +243,7 @@ def _render_job(update, prep, cfg, meta, ledger):
                                           meta_override=meta, ledger=ledger))
 
 
-@app.post("/api/render")
+@router.post("/api/render")
 def api_render(body: dict = Body(...)):
     if not body.get("prepared", {}).get("ok"):
         bad("no verified puzzle loaded")
@@ -268,7 +275,7 @@ def _batch_job(update, n, flt, cfg, ledger):
     return {"results": done, "errors": errors}
 
 
-@app.post("/api/batch")
+@router.post("/api/batch")
 def api_batch(body: dict = Body(...)):
     n = int(body.get("n", 3))
     if not 1 <= n <= 50:
@@ -283,7 +290,7 @@ def api_batch(body: dict = Body(...)):
     return {"job": jobs.submit(f"batch {n}", _batch_job, n, make_filter(body.get("filters")), cfg, bool(body.get("ledger", True)))}
 
 
-@app.get("/api/jobs/{jid}")
+@router.get("/api/jobs/{jid}")
 def job(jid: str):
     j = jobs.JOBS.get(jid)
     if not j:
@@ -299,7 +306,7 @@ def _out_dir(pid: str) -> Path:
     return OUT / pid
 
 
-@app.get("/files/{pid}/{name}")
+@router.get("/files/{pid}/{name}")
 def files(pid: str, name: str):
     p = _out_dir(pid) / name
     if "/" in name or "\\" in name or not p.is_file():
@@ -307,17 +314,17 @@ def files(pid: str, name: str):
     return FileResponse(p, headers={"Cache-Control": "no-store"})
 
 
-@app.get("/api/outputs")
+@router.get("/api/outputs")
 def outputs():
     rows = []
     for d in sorted(OUT.glob("*/metadata.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:30]:
         m = json.loads(d.read_text(encoding="utf-8"))
-        rows.append({"id": d.parent.name, "title": m.get("title"), "video_url": f"/files/{d.parent.name}/{m.get('video')}",
-                     "thumb_url": f"/files/{d.parent.name}/{m.get('thumbnail')}", "qc": m.get("qc", {}).get("pass")})
+        rows.append({"id": d.parent.name, "title": m.get("title"), "video_url": f"{PREFIX}/files/{d.parent.name}/{m.get('video')}",
+                     "thumb_url": f"{PREFIX}/files/{d.parent.name}/{m.get('thumbnail')}", "qc": m.get("qc", {}).get("pass")})
     return rows
 
 
-@app.put("/api/outputs/{pid}/metadata")
+@router.put("/api/outputs/{pid}/metadata")
 def save_meta(pid: str, body: dict = Body(...)):
     d = _out_dir(pid)
     mp = d / "metadata.json"
@@ -334,7 +341,7 @@ def save_meta(pid: str, body: dict = Body(...)):
 
 # ---- music ---------------------------------------------------------------------------------------------------
 
-@app.get("/music-files/{name}")
+@router.get("/music-files/{name}")
 def music_file(name: str):
     row = next((r for r in lib.load() if r["file"] == name), None)
     if not row or not lib.track_path(row).exists():
@@ -342,7 +349,7 @@ def music_file(name: str):
     return FileResponse(lib.track_path(row))
 
 
-@app.post("/api/music/fetch")
+@router.post("/api/music/fetch")
 def music_fetch(body: dict = Body(default={})):
     limit = max(1, min(int(body.get("limit", 3)), 20))
 
@@ -353,7 +360,7 @@ def music_fetch(body: dict = Body(default={})):
     return {"job": jobs.submit("music fetch", work)}
 
 
-@app.post("/api/music/upload")
+@router.post("/api/music/upload")
 async def music_upload(request: Request, filename: str, title: str = "", artist: str = "", license: str = "",
                        credit: str = ""):
     ext = Path(filename).suffix.lower()

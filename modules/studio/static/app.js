@@ -51,7 +51,7 @@ async function preview() {
   if (previewCtl) previewCtl.abort();
   previewCtl = new AbortController();
   try {
-    const r = await fetch("/api/preview?w=720", {method: "POST", signal: previewCtl.signal,
+    const r = await fetch("/studio/api/preview?w=720", {method: "POST", signal: previewCtl.signal,
       headers: {"Content-Type": "application/json", "X-Requested-With": "studio"}, body: JSON.stringify({prepared: prep, config: cfg})});
     if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
     const url = URL.createObjectURL(await r.blob());
@@ -64,7 +64,7 @@ async function preview() {
 function filters() { const f = {}; document.querySelectorAll("[data-f]").forEach(e => f[e.dataset.f] = e.value); return f; }
 async function poll(jid, onTick) {
   for (;;) {
-    const j = await api("/api/jobs/" + jid);
+    const j = await api("/studio/api/jobs/" + jid);
     onTick && onTick(j);
     if (j.state === "done") return j;
     if (j.state === "error") throw new Error(j.error);
@@ -80,12 +80,12 @@ async function setPuzzle(p) {
     (v.mate_in ? "mate in " + v.mate_in : "eval " + v.eval_cp + " cp") + (v.unique ? ", only move" : "")), " ",
     q.url ? el("a", {href: q.url, target: "_blank", rel: "noopener", textContent: "lichess", style: "color:#faca4c"}) : "");
   $("#render").disabled = false;
-  const a = await api("/api/puzzle/arrows", "POST", p); arrows = a.arrows; renderArrows();
+  const a = await api("/studio/api/puzzle/arrows", "POST", p); arrows = a.arrows; renderArrows();
   await loadDraft(); preview();
 }
 async function loadDraft() {
   if (!prep || !prep.ok || metaDirty) return;
-  try { const m = await api("/api/metadata", "POST", {prepared: prep, config: cfg}); fillMeta(m); } catch (e) { /* track missing etc. */ }
+  try { const m = await api("/studio/api/metadata", "POST", {prepared: prep, config: cfg}); fillMeta(m); } catch (e) { /* track missing etc. */ }
 }
 function fillMeta(m) { $("#m_title").value = m.title; $("#m_desc").value = m.description; $("#m_pin").value = m.pinned_comment; metaDirty = false; }
 ["#m_title", "#m_desc", "#m_pin"].forEach(s => $(s).addEventListener("input", () => { metaDirty = true; }));
@@ -105,13 +105,13 @@ async function withDownload(fn, btn) {
 $("#random").onclick = async () => {
   say("Picking a random unused puzzle and checking it with Stockfish…");
   try {
-    const r = await withDownload(() => api("/api/puzzle/random", "POST", {filters: filters()}), $("#random"));
+    const r = await withDownload(() => api("/studio/api/puzzle/random", "POST", {filters: filters()}), $("#random"));
     await setPuzzle(r); say("Puzzle ready.", "ok");
   } catch (e) { say(e.message, "err"); }
 };
 $("#custom").onclick = async () => {
   say("Verifying…");
-  try { const r = await api("/api/puzzle/custom", "POST", {fen: $("#fen").value, solution: $("#sol").value, require_unique: $("#uniq").checked});
+  try { const r = await api("/studio/api/puzzle/custom", "POST", {fen: $("#fen").value, solution: $("#sol").value, require_unique: $("#uniq").checked});
     await setPuzzle(r); say(r.ok ? "Puzzle ready." : "Rejected: " + r.reason, r.ok ? "ok" : "err");
   } catch (e) { say(e.message, "err"); }
 };
@@ -206,14 +206,14 @@ function audio() {
 }
 $("#fetchmusic").onclick = async () => {
   $("#musicmsg").textContent = "downloading… (needs internet + yt-dlp)";
-  try { const r = await api("/api/music/fetch", "POST", {limit: 3}); const j = await poll(r.job, j => $("#musicmsg").textContent = j.step);
-    CAT.music = (await api("/api/catalog")).music; fillTracks(); $("#musicmsg").textContent = "added " + (j.result.added || 0) + " track(s)"; }
+  try { const r = await api("/studio/api/music/fetch", "POST", {limit: 3}); const j = await poll(r.job, j => $("#musicmsg").textContent = j.step);
+    CAT.music = (await api("/studio/api/catalog")).music; fillTracks(); $("#musicmsg").textContent = "added " + (j.result.added || 0) + " track(s)"; }
   catch (e) { $("#musicmsg").textContent = e.message; }
 };
 $("#upload").onclick = async () => {
   const f = $("#up").files[0]; if (!f) return;
   const q = new URLSearchParams({filename: f.name, title: $("#up_title").value, artist: $("#up_artist").value, license: $("#up_license").value, credit: $("#up_credit").value});
-  try { const r = await api("/api/music/upload?" + q, "POST", undefined, f); CAT.music = r.music; fillTracks(); cfg.music.track = r.file; $("#track").value = r.file; audio(); loadDraft(); $("#musicmsg").textContent = "uploaded " + r.file; }
+  try { const r = await api("/studio/api/music/upload?" + q, "POST", undefined, f); CAT.music = r.music; fillTracks(); cfg.music.track = r.file; $("#track").value = r.file; audio(); loadDraft(); $("#musicmsg").textContent = "uploaded " + r.file; }
   catch (e) { $("#musicmsg").textContent = e.message; }
 };
 
@@ -232,20 +232,20 @@ function showResult(r) {
 $("#render").onclick = async () => {
   $("#render").disabled = true; $("#result").classList.add("hide");
   try {
-    const r = await api("/api/render", "POST", {prepared: prep, config: cfg, metadata: meta(), ledger: $("#ledger").checked});
+    const r = await api("/studio/api/render", "POST", {prepared: prep, config: cfg, metadata: meta(), ledger: $("#ledger").checked});
     const j = await poll(r.job, progress);
     showResult(j.result); say("Rendered.", "ok");
   } catch (e) { say(e.message, "err"); }
   $("#render").disabled = false; $("#job").classList.add("hide");
 };
 $("#savemeta").onclick = async () => {
-  try { await api("/api/outputs/" + lastResult.id + "/metadata", "PUT", {title: $("#m_title").value, description: $("#m_desc").value, pinned_comment: $("#m_pin").value});
+  try { await api("/studio/api/outputs/" + lastResult.id + "/metadata", "PUT", {title: $("#m_title").value, description: $("#m_desc").value, pinned_comment: $("#m_pin").value});
     $("#metamsg").textContent = "saved to metadata.json / metadata.txt"; } catch (e) { $("#metamsg").textContent = e.message; }
 };
 $("#batch").onclick = async () => {
   $("#bres").replaceChildren(); $("#batch").disabled = true;
   try {
-    const r = await withDownload(() => api("/api/batch", "POST", {n: +$("#bn").value, config: cfg, filters: filters(), ledger: $("#ledger").checked}), $("#batch"));
+    const r = await withDownload(() => api("/studio/api/batch", "POST", {n: +$("#bn").value, config: cfg, filters: filters(), ledger: $("#ledger").checked}), $("#batch"));
     $("#batch").disabled = true;
     const j = await poll(r.job, progress);
     for (const x of j.result.results) $("#bres").append(el("a", {href: x.video_url, target: "_blank"}, el("img", {src: x.thumb_url}), x.id + (x.qc.pass ? "" : " (QC fail)")));
@@ -256,18 +256,18 @@ $("#batch").onclick = async () => {
 
 // ---- presets ----------------------------------------------------------------------------------------------------
 function fillPresets(sel) { const s = $("#preset"); s.replaceChildren(...CAT.presets.map(n => el("option", {value: n, textContent: n}))); if (sel) s.value = sel; }
-async function loadPreset(n) { cfg = await api("/api/presets/" + encodeURIComponent(n)); fillTracks(); syncInputs(); schedulePreview(); loadDraft(); say("Loaded preset " + n, "ok"); }
+async function loadPreset(n) { cfg = await api("/studio/api/presets/" + encodeURIComponent(n)); fillTracks(); syncInputs(); schedulePreview(); loadDraft(); say("Loaded preset " + n, "ok"); }
 $("#pload").onclick = () => loadPreset($("#preset").value).catch(e => say(e.message, "err"));
 $("#psave").onclick = async () => {
   const n = $("#pname").value.trim() || $("#preset").value; if (!n) return;
-  try { const r = await api("/api/presets/" + encodeURIComponent(n), "PUT", cfg); CAT.presets = r.presets; fillPresets(r.name); say("Saved preset " + r.name, "ok"); } catch (e) { say(e.message, "err"); }
+  try { const r = await api("/studio/api/presets/" + encodeURIComponent(n), "PUT", cfg); CAT.presets = r.presets; fillPresets(r.name); say("Saved preset " + r.name, "ok"); } catch (e) { say(e.message, "err"); }
 };
-$("#pdel").onclick = async () => { try { const r = await api("/api/presets/" + encodeURIComponent($("#preset").value), "DELETE"); CAT.presets = r.presets; fillPresets(); } catch (e) { say(e.message, "err"); } };
+$("#pdel").onclick = async () => { try { const r = await api("/studio/api/presets/" + encodeURIComponent($("#preset").value), "DELETE"); CAT.presets = r.presets; fillPresets(); } catch (e) { say(e.message, "err"); } };
 $("#preset0").onclick = () => { cfg = structuredClone(CAT.default_config); fillTracks(); syncInputs(); schedulePreview(); };
 
 // ---- start ------------------------------------------------------------------------------------------------------
 (async () => {
-  CAT = await api("/api/catalog");
+  CAT = await api("/studio/api/catalog");
   cfg = structuredClone(CAT.default_config);
   $("#theme").replaceChildren(...CAT.board_themes.map(t => el("option", {value: t.id, textContent: t.label})), el("option", {value: "custom", textContent: "custom colours"}));
   $("#pieceset").replaceChildren(...CAT.pieces.map(p => el("option", {value: p.id, textContent: p.id + (p.commercial_ok === false ? "  (non-commercial)" : "")})));

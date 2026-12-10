@@ -3,17 +3,13 @@
 import json
 import os
 import sys
-import urllib.request
 from pathlib import Path
 
 from modules.approval import stats_store as store
 
-ANALYZER_HEALTH = os.environ.get("ANALYZER_URL", "http://localhost:3001/analyze").rsplit("/", 1)[0] + "/health"
 SELECTED_DIR = Path(os.environ.get("SELECTED_DIR", "outputs/selected"))
 DATASET = Path(os.environ.get("DATASET", "data/brilliants_no_stalemates.csv"))
 
-
-ANALYZER_MODE = os.environ.get("ANALYZER_MODE", "local").strip().lower()
 
 
 def local_engine_status() -> tuple[bool, str]:
@@ -27,31 +23,18 @@ def local_engine_status() -> tuple[bool, str]:
 
 
 def analyzer_up() -> bool:
-    if ANALYZER_MODE != "api":
-        return local_engine_status()[0]
-    try:
-        with urllib.request.urlopen(ANALYZER_HEALTH, timeout=3) as r:
-            return r.status == 200
-    except Exception:
-        return False
+    return local_engine_status()[0]
 
 
 def main() -> int:
     if "--health" in sys.argv:
-        if ANALYZER_MODE != "api":
-            ok, info = local_engine_status()
-            print(f"Local analyzer {'is READY' if ok else 'is NOT ready'}: {info}" + ("" if ok else "  -> run: make stockfish"))
-            return 0 if ok else 1
-        up = analyzer_up()
-        print(f"Analyzer API {'is UP' if up else 'is DOWN'} ({ANALYZER_HEALTH})" + ("" if up else "  -> run: make analyzer-up"))
-        return 0 if up else 1
+        ok, info = local_engine_status()
+        print(f"Engine {'is READY' if ok else 'is NOT ready'}: {info}" + ("" if ok else "  -> run: make build"))
+        return 0 if ok else 1
 
     print(f"Dataset:         {'found' if DATASET.exists() else 'MISSING'}  {DATASET}")
-    if ANALYZER_MODE != "api":
-        ok, info = local_engine_status()
-        print(f"Analyzer:        local, {'READY' if ok else 'NOT READY  (make stockfish)'}  {info}")
-    else:
-        print(f"Analyzer API:    {'UP' if analyzer_up() else 'DOWN  (make analyzer-up)'}")
+    ok, info = local_engine_status()
+    print(f"Engine:          {'READY' if ok else 'NOT READY  (make build)'}  {info}")
 
     with store.locked():
         rows = store.load()

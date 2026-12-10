@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
+# Optional convenience: check that Docker is there and build the image. (`make build` does the same.)
 set -e
-command -v ffmpeg >/dev/null || echo "NOTE: ffmpeg is needed for videos: sudo apt install ffmpeg"
-python3 -c "import ctypes.util,sys; sys.exit(0 if ctypes.util.find_library('cairo') else 1)" || echo "NOTE: custom SVG piece sets need libcairo: sudo apt install libcairo2"
-python3 -m venv .venv
-source .venv/bin/activate
-pip install --upgrade pip
-pip install -r requirements.txt
-python scripts/get_stockfish.py   # Stockfish 17.1 -> ./bin (official release, SHA-256 checked)
-echo "Virtual environment ready. Activate with: source .venv/bin/activate"
-echo "Web studio: python -m modules.studio   (or: make studio)  ->  http://127.0.0.1:8765"
+command -v docker >/dev/null || { echo "Docker is not installed. Install Docker (https://docs.docker.com/get-docker/) and run this again."; exit 1; }
+docker compose version >/dev/null 2>&1 || { echo "Docker Compose v2 is missing (needs 2.24+): https://docs.docker.com/compose/install/"; exit 1; }
+mkdir -p outputs music presets assets data
+AURA_UID=$(id -u) AURA_GID=$(id -g) docker compose build app
+echo "Image ready.  Start the web app: make ui   (http://127.0.0.1:8000 and /studio)"

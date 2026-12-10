@@ -6,35 +6,57 @@ Private modular engine for generating high-quality chess shorts.
 1. Game Selector + PNG Checker
 2. Analyzer: `modules/analysis` (local Stockfish 17.1, two-pass, brilliant + accuracy)
 3. Approval / selection (`make collect`, `make select`)
-4. UI + video renderer (`make ui`)
+4. Web app on one port: game browser + "Use for video" renderer at `/`, **Puzzle Studio** (style 3 Shorts) at `/studio`; styles 2 and 1 become more tabs
 
-## Setup (low-resource, uses virtualenv)
+## Run it (Docker is the only way)
+Everything runs in one Docker image: Python 3.13, ffmpeg, Stockfish 17.1 (downloaded and SHA-256-checked once, in its own cached
+layer), the Python packages and Chromium for the video renderer. You need **Docker (Compose v2.24+) and GNU make** - nothing else,
+no Python, no virtualenv, no Stockfish on your machine. Works on Linux, macOS and Windows (Docker Desktop / WSL2), x86-64 and arm64.
+
 ```bash
 git clone https://github.com/suryansh74/checkmate-aura-engine.git
 cd checkmate-aura-engine
-chmod +x setup.sh
-./setup.sh                 # venv + requirements + Stockfish 17.1
-source .venv/bin/activate
+make build            # once (about 5-10 min). Later builds take seconds: Stockfish and the packages stay cached
+cp .env.example .env  # optional: GROQ_API_KEY, AURA_THREADS, ... (never baked into the image)
 ```
+Daily use:
+```bash
+make ui               # http://127.0.0.1:8000 (game browser) and http://127.0.0.1:8000/studio (Puzzle Studio) - Ctrl+C stops
+make collect N=500    # analyse the next 500 dataset games     make backfill N=2000     make select K=10
+make puzzles N_PUZZLES=10      make music      make test      make shell
+```
+`make help` lists everything. Every target is a thin wrapper around `docker compose`; the web app is the `app` service, one-off jobs run
+in the `cli` service of the same image. After `git pull`, every `make` target rebuilds the image first (a cache hit when nothing changed).
 
-## Analysis (offline, no Docker, no API keys)
-The analyzer runs on your machine with python-chess + Stockfish 17.1. Nothing calls an LLM or any web API
+**Your files stay in your clone** (bind mounts, so they survive rebuilds): `outputs/` (stats CSV, selected games, videos, the Lichess
+puzzle database and the SQLite analysis cache in `outputs/cache/`), `music/`, `presets/`, `assets/` (your own piece sets in
+`assets/pieces/<name>/`, fonts, registry), `data/` (dataset CSV, PGNs, anything you pass with `--csv`) and `.env`. Files are created with
+your user id. The app listens on 127.0.0.1 only. If you pass a file path to a command, keep the file inside one of those folders.
+
+Docker settings: `WITH_BROWSER=0 make build` drops Chromium (about 600 MB smaller; only "Render MP4" on the game-video page needs it);
+`STOCKFISH_ASSET=stockfish-ubuntu-x86-64.tar make build` picks the non-AVX2 Stockfish for old x86 CPUs (the default build uses the AVX2 one when the
+build machine has AVX2). On arm64 Stockfish 17.1 is compiled from the pinned source tarball (SHA-256-checked) in the same cached layer.
+To add a tool later: apt package -> the apt line in `Dockerfile`, Python package -> `requirements.txt`, big binary -> another stage like the Stockfish one.
+
+**Moving from the old venv setup:** nothing to move - `outputs/approval/full_game_stats.csv`, `music/`, `outputs/cache/` (including the Lichess puzzle
+database) and `data/` are the same folders, mounted into the container. Let a running `make collect`/`backfill` finish first (do not run the old and
+the Docker version on the same CSV at the same time), then `make build`. After that you can delete `.venv/` and `bin/`. A puzzle database you
+stored outside the clone: copy it to `outputs/cache/lichess_db_puzzle.csv.zst` (or into `data/` and use `--csv data/<file>`).
+
+Removed in this setup: the Node analyzer API (Stockfish 15.1), the WintrChess web app, MongoDB and `ANALYZER_MODE=api`. Nothing in the engine used them any more;
+analysis is always the local Stockfish 17.1.
+
+## Analysis (offline, no API keys)
+The analyzer runs inside the container with python-chess + Stockfish 17.1. Nothing calls an LLM or any web API
 while analysing, selecting or rendering; no token is spent.
 
-One-time setup:
+Analyse one game (put the PGN in `data/`):
 ```bash
-./setup.sh                                  # venv + requirements + Stockfish 17.1 into ./bin (or: make setup)
-python scripts/get_stockfish.py             # (again any time) official 17.1 binary, SHA-256 checked
-python -m modules.analysis version          # -> ./bin/stockfish: Stockfish 17.1
-```
-Analyse one game:
-```bash
-python -m modules.analysis analyze game.pgn --csv game.csv --json game.json
-make analyze PGN=game.pgn                   # same thing
+make analyze PGN=data/game.pgn              # writes data/game.csv; or: make shell, then python -m modules.analysis analyze ... --json game.json
+make stockfish                              # prints the engine in the image: Stockfish 17.1
 ```
 Prints the brilliant moves, both accuracies and the time taken; `--csv` writes the per-move table the UI and video
-modules read. `make collect`, `make select`, `make ui` use the same local analyzer by default (`ANALYZER_MODE=local`).
-The old Docker/WintrChess API is still there: `ANALYZER_MODE=api make collect` after `make analyzer-up`.
+modules read. `make collect`, `make select`, `make ui` use the same analyzer.
 
 How it works (`modules/analysis/`):
 - **Two passes.** Pass 1 searches every position at depth 13 (MultiPV 2). Pass 2 re-checks only sacrifice
@@ -57,10 +79,10 @@ Settings (env vars or CLI flags; see `.env.example`):
 | `AURA_THREADS` / `--threads` | 1 | engine threads (1 = same result every run) |
 | `AURA_HASH` / `--hash` | 256 | hash MB |
 | `AURA_CACHE` / `--no-cache` | outputs/cache/evals.sqlite | eval cache ("" = off) |
-| `STOCKFISH_PATH` | ./bin/stockfish, then PATH | engine binary |
+| `STOCKFISH_PATH` | /opt/stockfish/stockfish (set in the image) | engine binary |
 | `AURA_GAP_CP`, `AURA_MIN_ADV_CP`, `AURA_MIN_DROP`, `AURA_MOPUP_CP`, `AURA_ONLY_MOVE_WP` | 30, 30, 2, 600, 10 | brilliant rules |
 
-Tests (about 1 minute, Stockfish 17.1 needed): `make test` or `python -m unittest tests.test_regression -v`.
+Tests (about 1 minute): `make test`.
 They check the Immortal (22.Qf6+), Evergreen (20.Rxe7+, 21.Qxd7+), Lasker-Bauer (15.Bxh7+, 17.Bxg7, and that
 38.Qxd3 is not brilliant) and Reti-Tartakower (9.Qd8+, sane accuracy), plus the game-level fields of each game (for example
 the Immortal ends in mate with a queen sacrifice). tests/test_game_stats.py covers short_score, the CSV header upgrade and the
@@ -121,15 +143,15 @@ The only LLM code is the "More ideas" button on the video page (Groq). It is **o
 Static puzzle image (blue/cream board in a gold frame, "WHITE TO MOVE / CAN YOU FIND IT?", info line such as
 "BLACK THREATENS MATE" / "WHITE MATES IN 5", red threat arrows) over ~15 s of music at -14 LUFS, 1080x1920.
 
-One-time setup (Linux): `sudo apt install ffmpeg`, then `./setup.sh` (installs Python deps + Stockfish 17.1). Add music:
+Everything needed (ffmpeg, Stockfish, packages) is in the image (`make build`). Add music:
 ```bash
-python -m modules.shorts.music fetch --limit 5     # optional: NCS phonk (free to use with credit), needs yt-dlp
+make music                  # optional: NCS phonk (free to use with credit)
 ```
 Make videos:
 ```bash
-python -m modules.shorts.puzzle make --n 10        # or: make puzzles N_PUZZLES=10
-python -m modules.shorts.puzzle make --n 3 --fetch # downloads NCS tracks first if music/ is empty
-python -m modules.shorts.puzzle make --fen "rnb1kb1r/pp3ppp/2p5/4q3/4n3/3Q4/PPPB1PPP/2KR1BNR w kq - 0 9" --solution "Qd8+ Kxd8 Bg5+ Kc7 Bd8#"
+make puzzles N_PUZZLES=10                       # PRESET=classic_wood for a saved look
+make shell    # then, inside: python -m modules.shorts.puzzle make --n 3 --fetch   (downloads NCS tracks first if music/ is empty)
+make shell    # then: python -m modules.shorts.puzzle make --fen "rnb1kb1r/pp3ppp/2p5/4q3/4n3/3Q4/PPPB1PPP/2KR1BNR w kq - 0 9" --solution "Qd8+ Kxd8 Bg5+ Kc7 Bd8#"
 ```
 Each video goes to `outputs/shorts/puzzle/<puzzle id>/`: the MP4, `thumbnail.png`, `metadata.json` and
 `metadata.txt` (title, description with the solution behind a spoiler + Lichess link + music credit + hashtags,
@@ -151,12 +173,14 @@ What happens:
    to the templates). Nothing else uses an LLM.
 
 About 4-7 s per video on one thread after the first run (the first run also builds the puzzle pool: ~20 s).
-Tests: `python -m unittest tests.test_puzzle -v` (under 2 s).
+Tests: `make test`.
 
-## Web studio (Shorts, no terminal needed)
+## Puzzle Studio (Shorts, no terminal needed)
 ```bash
-make studio                 # or: python -m modules.studio [--open]   ->  http://127.0.0.1:8765 (this computer only)
+make studio                 # same app as make ui:  http://127.0.0.1:8000/studio  (the game browser is at /; a shared top bar switches between them)
 ```
+One app, one server, one port: the studio's API is mounted into the game-browser FastAPI app (`modules/ui/server.py` calls `modules/studio/server.install(app)`).
+Add a new tab for style 2 / style 1 by adding a router the same way and one line to `TABS` in `modules/ui/static/nav.js`.
 A local page with a **live preview** (drawn by the same renderer as the final MP4) and every look setting in one place:
 board colours (9 theme presets + colour pickers), coordinates, border, background solid/gradient and frame; **piece sets**
 (cburnett, merida, chessnut, fantasy, rhosgfx, california, staunty); arrows (colour, opacity, thickness, on/off per arrow, optional
@@ -168,49 +192,41 @@ named **presets** (`presets/*.json`, "default" is the approved look); **Render M
 Puzzle source: a random unused Lichess puzzle (rating / theme filters; the 300 MB database downloads once on the first click) or a pasted
 FEN + solution; both are checked with Stockfish 17.1 and the arrows are derived automatically.
 
-CLI with a look: `python -m modules.shorts.puzzle make --n 10 --preset classic_wood` (create presets in the studio).
+CLI with a look: `make puzzles N_PUZZLES=10 PRESET=classic_wood` (create presets in the studio).
 Add your own piece set: drop a folder with `wK.svg … bP.svg` (or .png) into `assets/pieces/<name>/` (SVG needs `cairosvg`);
 extra fonts: drop .ttf/.otf files into `assets/fonts/`; reload the page.
 Piece-set licenses are in each `assets/pieces/<set>/LICENSE.txt`. **california and staunty are CC BY-NC-SA (non-commercial)**: fine for tests, do not use them on a monetised channel
 (the studio shows a warning). cburnett/merida are GPLv2+, chessnut Apache-2.0, fantasy MIT, rhosgfx CC0. "alpha" is not bundled (free for personal non-commercial use only; add it yourself if you want it).
 Fonts: Poppins, Bebas Neue, Anton, Archivo Black (SIL OFL, see `assets/fonts/`).
 Code layout for the next styles: `modules/shorts/config.py` (shared render-config schema + presets), `modules/shorts/draw.py` (board, pieces, arrows, badges, captions),
-`modules/shorts/puzzle/pipeline.py` (style-3 steps), `modules/studio/` (FastAPI server + plain HTML/JS, no Node build). Style 2 and 1 add their own builder next to `puzzle/` and a section in the page.
-Tests: `python -m unittest tests.test_studio -v` (needs httpx for the server tests).
+`modules/shorts/puzzle/pipeline.py` (style-3 steps), `modules/studio/` (FastAPI router + plain HTML/JS, no Node build). Style 2 and 1 add their own builder next to `puzzle/` and a section in the page.
+Tests: `make test` (tests/test_studio.py covers both pages on :8000).
 
 ## Dataset
-Download the Kaggle dataset once and place the CSV in `data/`.
+Download the Kaggle dataset once and place the CSV in `data/` (it is mounted into the container).
 
-Then run:
+## Commands (Makefile = thin wrappers around docker compose)
 ```bash
-python -m modules.game_selector.selector
-```
-
-## Commands (Makefile)
-```bash
+make build                  # build the image (once, and after changing Dockerfile/requirements)
+make ui                     # web app: game browser http://127.0.0.1:8000, Puzzle Studio http://127.0.0.1:8000/studio (make studio is the same)
+make up / down / logs       # the same app in the background / stop / log
 make collect N=500          # PART 1: analyse the next 500 dataset games into outputs/approval/full_game_stats.csv
 make select K=10            # PART 2: best 10 unused games (by short_score), fetched + analysed move by move -> outputs/selected/
 make backfill N=2000        # fill the game-level columns (short_score, sacrifices, ...) of rows collected earlier
 make rescore                # recompute short_score from the stored columns (after changing AURA_SHORT_WEIGHTS)
-make ui                     # game browser (http://localhost:8000): pick a style, Go, review the game, then "Use for video" to pick moment / hook / look / music, preview live, render MP4
-make test-top K=10          # test: which games would be selected (ids only)
-make test-fetch GAME=id     # test: fetch one game
-make test-analyze GAME=id   # test: fetch + analyse one game, prints the per-move CSV
-make stockfish              # once: Stockfish 17.1 into ./bin (setup.sh does this too)
-make analyze PGN=game.pgn   # analyse one PGN locally, writes game.csv
-make test                   # unit tests + regression tests (4 famous games, ~1 min)
-make analyzer-local         # is the local analyzer ready? (Stockfish version)
-make studio                 # web studio for Shorts: http://127.0.0.1:8765 (preview, looks, music, presets, render, batch)
-make puzzles N_PUZZLES=10   # style 3: 10 puzzle Shorts -> outputs/shorts/puzzle/
-make music-fetch            # optional: download NCS phonk tracks into music/
-make analyzer-up            # optional: old Docker WintrChess API (use with ANALYZER_MODE=api; make wintrchess first)
-make push m=message         # commit, pull --rebase, push
+make puzzles N_PUZZLES=10   # style 3: 10 puzzle Shorts -> outputs/shorts/puzzle/   (PRESET=name)
+make music LIMIT=5          # optional: download NCS phonk tracks into music/
+make analyze PGN=data/game.pgn   # analyse one PGN, writes data/game.csv
+make test                   # unit tests + regression tests (4 famous games, ~1 min), inside the image
+make status / stockfish     # what is done / which Stockfish is in the image
+make shell                  # bash inside the image (run any python -m ... command)
+make test-top K=10 / test-fetch GAME=id / test-analyze GAME=id   # dev checks
+make push m=message         # commit everything, pull --rebase, push (runs on your machine)
 ```
-Windows: install GNU make (`winget install ezwinports.make`), create and activate `.venv`, same commands.
 Details: `modules/approval/README.md`.
 
 ### Making a Short (the "Use for video" page)
-`pip install -r requirements.txt && playwright install chromium` (once; ffmpeg must be installed). Then `make ui`, press Go, review the
+Chromium and ffmpeg are in the image. `make ui`, press Go, review the
 game, press **Use for video →**. Choose the key move, a hook (verified facts only), a style pack (+ per-part overrides) and a music track,
 watch the live preview, **Save**, **Render MP4** (versions are kept in `outputs/videos/<game_id>/`). Looks and music tracks live in
 `assets/registry.json`; add real tracks (BPM, first beat, drop) in the Music card. Optional hook ideas need `AURA_ENABLE_LLM=1` and `GROQ_API_KEY` in `.env` (off by default).

@@ -1,4 +1,4 @@
-"""Tests for the render config, the shared renderer and the studio server.   python -m unittest tests.test_studio -v
+"""Tests for the render config, the shared renderer and the Puzzle Studio routes inside the web app (modules.ui.server).   python -m unittest tests.test_studio -v
 No network, no Stockfish, no ffmpeg needed."""
 
 import tempfile
@@ -109,11 +109,24 @@ class Server(unittest.TestCase):
             from fastapi.testclient import TestClient
         except Exception as e:                                  # httpx missing
             raise unittest.SkipTest(f"TestClient unavailable: {e}")
-        from modules.studio.server import app
-        cls.c = TestClient(app, base_url="http://127.0.0.1:8765")
+        from modules.ui.server import app
+        cls.c = TestClient(app, base_url="http://127.0.0.1:8000")
+
+    def test_one_app_serves_both_pages_with_shared_navigation(self):
+        home, studio = self.c.get("/"), self.c.get("/studio")
+        self.assertEqual((home.status_code, studio.status_code), (200, 200))
+        self.assertIn("game browser", home.text)
+        self.assertIn("Puzzle Studio", studio.text)
+        for page in (home, studio, self.c.get("/video")):
+            self.assertIn("/static/nav.js", page.text)          # same nav on every page
+        nav = self.c.get("/static/nav.js").text
+        self.assertIn('href: "/studio"', nav)
+        self.assertIn("Game browser", nav)
+        self.assertEqual(self.c.get("/studio/static/app.js").status_code, 200)
+        self.assertEqual(self.c.get("/api/styles").status_code, 200)   # game-browser API still there
 
     def test_catalog(self):
-        j = self.c.get("/api/catalog").json()
+        j = self.c.get("/studio/api/catalog").json()
         self.assertIn("default", j["presets"])
         self.assertTrue(any(f["id"] == "Poppins-Black" for f in j["fonts"]))
 
@@ -121,19 +134,22 @@ class Server(unittest.TestCase):
         from dataclasses import asdict
         p, v = puzzle_and_verdict()
         prep = {"ok": True, "puzzle": asdict(p), "verdict": asdict(v)}
-        r = self.c.post("/api/preview?w=270", headers={"X-Requested-With": "studio"},
+        r = self.c.post("/studio/api/preview?w=270", headers={"X-Requested-With": "studio"},
                         json={"prepared": prep, "config": {"board": {"light": "#ffffff"}}})
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.content.startswith(b"\x89PNG"))
 
     def test_blocks_foreign_host_and_cross_site_writes(self):
-        self.assertEqual(self.c.get("/api/catalog", headers={"Host": "evil.example"}).status_code, 403)
-        self.assertEqual(self.c.post("/api/presets/x", json={}).status_code, 403)                  # no header
-        self.assertEqual(self.c.post("/api/presets/x", json={}, headers={
+        self.assertEqual(self.c.get("/studio/api/catalog", headers={"Host": "evil.example"}).status_code, 403)
+        self.assertEqual(self.c.post("/studio/api/presets/x", json={}).status_code, 403)                  # no header
+        self.assertEqual(self.c.post("/studio/api/presets/x", json={}, headers={
             "X-Requested-With": "studio", "Origin": "http://evil.example"}).status_code, 403)
 
+    def test_game_browser_api_keeps_working_without_studio_header(self):
+        self.assertEqual(self.c.post("/api/decision", json={}).status_code, 422)     # reaches the handler, not blocked by the studio guard
+
     def test_files_reject_traversal(self):
-        self.assertEqual(self.c.get("/files/..%2f..%2f/x").status_code, 404)
+        self.assertEqual(self.c.get("/studio/files/..%2f..%2f/x").status_code, 404)
 
 
 if __name__ == "__main__":

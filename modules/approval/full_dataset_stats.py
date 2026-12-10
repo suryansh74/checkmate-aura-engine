@@ -35,10 +35,8 @@ import requests
 
 from modules.approval import stats_store as store
 
-ANALYZER_URL = os.environ.get("ANALYZER_URL", "http://localhost:3001/analyze")
-# local (default): python-chess + Stockfish 17.1 in this process (modules.analysis), no Docker/Mongo/API.
-# api: the old WintrChess Node API (make analyzer-up). Its CSV has WintrChess labels only (no aura_* columns).
-ANALYZER_MODE = os.environ.get("ANALYZER_MODE", "local").strip().lower()
+# Analysis is always local: python-chess + Stockfish 17.1 in this process (modules.analysis). The old WintrChess
+# Node API / MongoDB path was removed.
 _LOCAL_ENGINE = None
 LICHESS_EXPORT = "https://lichess.org/game/export/{game_id}?evals=0&clocks=0"
 LICHESS_DELAY = float(os.environ.get("LICHESS_DELAY", "0.3"))
@@ -89,9 +87,7 @@ def _local_engine():
 
 
 def analyze_pgn_csv(pgn: str) -> str:
-    """PGN in, per-move CSV text out. ANALYZER_MODE=local (default) or api."""
-    if ANALYZER_MODE == "api":
-        return _request("POST", ANALYZER_URL, json={"pgn": pgn}, timeout=600).text
+    """PGN in, per-move CSV text out (local Stockfish)."""
     from modules.analysis.analyze import analyze_pgn as _analyze, to_csv
     cfg, eng = _local_engine()
     try:
@@ -120,8 +116,6 @@ def build_stats(df: pd.DataFrame, pgn: str = "") -> dict:
 
 
 def _verify_depth():
-    if ANALYZER_MODE == "api":
-        return ""
     from modules.analysis.config import AnalysisConfig
     return AnalysisConfig().verify_depth
 

@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 import pandas as pd
 
-# analysis goes through full_dataset_stats.analyze_pgn_csv: local Stockfish by default, API if ANALYZER_MODE=api
+# analysis goes through full_dataset_stats.analyze_pgn_csv: local Stockfish by default
 OUTPUT_DIR = Path("outputs/approval")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 

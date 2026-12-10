@@ -3,6 +3,11 @@
     python scripts/get_stockfish.py              # pick the build for this OS/CPU
     python scripts/get_stockfish.py --asset stockfish-ubuntu-x86-64.tar   # force a build (e.g. old CPU without AVX2)
     python scripts/get_stockfish.py --list
+    python scripts/get_stockfish.py --dest /opt/stockfish   # (the Dockerfile does this once, in its own cached layer)
+
+If the destination already reports Stockfish 17.1 nothing is downloaded or written (use --force to reinstall).
+The binary is written to a temporary file and moved into place with os.replace(), so replacing a binary that is
+running right now (a backfill, the studio) works instead of failing with "Text file busy".
 
 Only official GitHub release assets of tag sf_17.1 are used, and every download is checked against the
 SHA-256 pinned below (computed from the release files). A mismatch aborts and nothing is installed.
@@ -14,8 +19,9 @@ import hashlib
 import io
 import os
 import platform
-import shutil
+import tempfile
 import stat
+import subprocess
 import sys
 import tarfile
 import urllib.request
@@ -89,14 +95,40 @@ def extract_binary(asset: str, data: bytes) -> bytes:
         return t.extractfile(member).read()
 
 
-def install(asset: str, dest_dir: Path = BIN_DIR) -> Path:
+def reported_version(path: Path) -> str | None:
+    """'Stockfish 17.1' etc. as the binary itself reports it over UCI, or None if it does not run."""
+    if not path.exists():
+        return None
+    try:
+        out = subprocess.run([str(path)], input="uci\nquit\n", capture_output=True, text=True, timeout=15).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in out.splitlines():
+        if line.startswith("id name "):
+            return " ".join(line[8:].split()[:2])
+    return None
+
+
+def install(asset: str, dest_dir: Path = BIN_DIR, force: bool = False) -> Path:
     if asset not in ASSETS:
         raise SystemExit(f"Unknown asset {asset}. Use --list.")
+    dest = dest_dir / ("stockfish.exe" if asset.endswith(".zip") else "stockfish")
+    have = reported_version(dest)
+    if have == f"Stockfish {VERSION}" and not force:
+        print(f"Stockfish {VERSION} is already installed at {dest} - nothing to download.")
+        return dest
     binary = extract_binary(asset, download(asset))
     dest_dir.mkdir(parents=True, exist_ok=True)
-    dest = dest_dir / ("stockfish.exe" if asset.endswith(".zip") else "stockfish")
-    dest.write_bytes(binary)
-    dest.chmod(dest.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    fd, tmp = tempfile.mkstemp(dir=dest_dir, prefix=".stockfish-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(binary)
+        os.chmod(tmp, 0o755)
+        os.replace(tmp, dest)               # atomic; a running copy keeps its old inode, so no "Text file busy"
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
     print(f"Installed Stockfish {VERSION} -> {dest}")
     return dest
 
@@ -106,19 +138,14 @@ def main() -> int:
     ap.add_argument("--asset", help="release asset to install (default: auto-detect)")
     ap.add_argument("--dest", default=str(BIN_DIR), help="install directory (default: ./bin)")
     ap.add_argument("--list", action="store_true", help="list the pinned assets and exit")
+    ap.add_argument("--force", action="store_true", help="download and install even if 17.1 is already there")
     a = ap.parse_args()
     if a.list:
         for k, v in ASSETS.items():
             print(f"{k}  {v}")
         return 0
-    dest = install(a.asset or pick_asset(), Path(a.dest))
-    # quick self-check
-    sys.path.insert(0, str(ROOT))
-    try:
-        from modules.analysis.engine import probe_version
-        print("Engine reports:", probe_version(str(dest)))
-    except Exception as e:  # python-chess missing etc.
-        print("(version check skipped:", e, ")")
+    dest = install(a.asset or pick_asset(), Path(a.dest), a.force)
+    print("Engine reports:", reported_version(dest) or "(could not run it - wrong CPU build? try --asset stockfish-ubuntu-x86-64.tar --force)")
     return 0
 
 
