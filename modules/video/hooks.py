@@ -142,8 +142,16 @@ def validate_idea(text: str, facts: dict) -> str | None:
     return t
 
 
+def llm_enabled() -> bool:
+    """The only LLM call in the project. Off unless AURA_ENABLE_LLM=1 AND GROQ_API_KEY are set.
+    Everything else (analysis, selection, hooks from templates, rendering) is deterministic and offline."""
+    return os.environ.get("AURA_ENABLE_LLM", "0").strip() == "1" and bool(os.environ.get("GROQ_API_KEY"))
+
+
 def llm_ideas(facts: dict, n: int = 6) -> list[str]:
     import requests
+    if os.environ.get("AURA_ENABLE_LLM", "0").strip() != "1":
+        raise HookError("LLM ideas are off. Set AURA_ENABLE_LLM=1 and GROQ_API_KEY in .env to enable (optional).")
     key = os.environ.get("GROQ_API_KEY")
     if not key:
         raise HookError("GROQ_API_KEY is not set. Put it in a .env file (never in chat or git).")

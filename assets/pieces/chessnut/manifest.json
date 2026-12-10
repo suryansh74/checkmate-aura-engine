@@ -1,0 +1,8 @@
+{
+ "name": "chessnut",
+ "author": "Alexis Luengas",
+ "license": "Apache-2.0",
+ "license_url": "https://github.com/LexLuengas/chessnut-pieces/blob/master/LICENSE.txt",
+ "commercial_ok": true,
+ "source": "https://github.com/lichess-org/lila/tree/master/public/piece/chessnut"
+}

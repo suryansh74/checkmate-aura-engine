@@ -1,0 +1,4 @@
+Piece set: california
+Author: Jerry S.
+License: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/)
+Source: https://github.com/lichess-org/lila/tree/master/public/piece/california (lichess-org/lila COPYING.md)

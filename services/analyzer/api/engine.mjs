@@ -3,7 +3,9 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
 export class StockfishEngine {
-    constructor({ path = process.env.STOCKFISH_PATH || "stockfish", threads = 2, hash = 128 } = {}) {
+    constructor({ path = process.env.STOCKFISH_PATH || "stockfish",
+                  threads = Number(process.env.SF_THREADS || 1), hash = Number(process.env.SF_HASH || 256) } = {}) {
+        this.version = "unknown";
         this.proc = spawn(path, [], { stdio: ["pipe", "pipe", "inherit"] });
         this.rl = createInterface({ input: this.proc.stdout });
         this.waiters = [];
@@ -11,6 +13,12 @@ export class StockfishEngine {
             for (const w of [...this.waiters]) if (w(line)) this.waiters.splice(this.waiters.indexOf(w), 1);
         });
         this.proc.on("error", err => { this.spawnError = err; this.waiters.forEach(w => w(null, err)); });
+        // "id name Stockfish 17.1" arrives after "uci"; keep it for the CSV
+        this.waiters.push(line => {
+            if (line?.startsWith("id name ")) { this.version = line.slice(8).trim(); return true; }
+            return false;
+        });
+        this.send("uci");
         this.send(`setoption name Threads value ${threads}`);
         this.send(`setoption name Hash value ${hash}`);
         this.send("setoption name MultiPV value 2");

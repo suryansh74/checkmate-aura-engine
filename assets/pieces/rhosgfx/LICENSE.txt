@@ -1,0 +1,4 @@
+Piece set: rhosgfx
+Author: RhosGFX
+License: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+Source: https://github.com/lichess-org/lila/tree/master/public/piece/rhosgfx (lichess-org/lila COPYING.md)
