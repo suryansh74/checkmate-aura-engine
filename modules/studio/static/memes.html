@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checkmate Aura · Memes</title><link rel="stylesheet" href="/studio/static/style.css">
+<style>
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;cursor:pointer;display:flex;flex-direction:column;gap:5px}
+.card.sel{border-color:var(--acc)}.card img,.card video{width:100%;aspect-ratio:9/12;object-fit:cover;border-radius:6px;background:#000}
+.chip{display:inline-block;background:#21262d;border-radius:10px;padding:1px 8px;margin:1px;font-size:11px;color:var(--mut);cursor:pointer}
+.chip.on{background:var(--acc);color:#111}
+.wrap{display:grid;grid-template-columns:1fr minmax(300px,420px);gap:18px;padding:16px 18px;max-width:1300px;margin:0 auto}
+#side{position:sticky;top:58px;align-self:start}#side video{max-height:55vh}
+@media(max-width:850px){.wrap{grid-template-columns:1fr}}
+</style></head>
+<body>
+<header><b>Meme library</b> <span class="tag">clips for Shorts · dataset for templates (styles 1, 2, 3)</span><span class="grow"></span><span id="status" class="muted"></span></header>
+<div class="wrap">
+<section>
+  <div class="row"><input id="q" placeholder="search name, tag, source…" style="min-width:240px"><span id="tags"></span>
+    <select id="useas"><option value="">any use</option></select></div>
+  <div id="cards"></div><div id="empty" class="muted hide">No clips yet - add one on the right.</div>
+</section>
+<section id="side">
+  <details open><summary>Add a clip</summary>
+    <div class="warn">Only add clips you have the rights to, or that are short fair-use / Creative Commons. The studio does not check this for you.</div>
+    <label>YouTube / Shorts URL <input id="a_url" placeholder="https://www.youtube.com/shorts/…"></label>
+    <div class="grid"><label>Start (s) <input type="number" id="a_start" min="0" step="0.1" style="width:6em"></label>
+      <label>End (s, empty = to the end) <input type="number" id="a_end" min="0" step="0.1" style="width:6em"></label></div>
+    <label>…or upload a file <input type="file" id="a_file" accept="video/*,.gif"></label>
+    <div class="grid"><label>Name <input id="a_name"></label><label>Tags (comma) <input id="a_tags" placeholder="reaction, shocked, sigma"></label>
+      <label>Use as (comma: reaction,intro,outro,brilliant,blunder,mate,other) <input id="a_use"></label>
+      <label class="inl"><input type="checkbox" id="a_chroma"> green screen</label><label>Key colour <input type="color" id="a_ckey" value="#00ff00"></label></div>
+    <div class="row"><button class="primary" id="add_url">Add from URL</button><button id="add_file">Add uploaded file</button></div>
+    <div id="job" class="hide"><div class="bar"><i id="barfill"></i></div><div id="jobstep" class="muted"></div></div>
+  </details>
+  <details open id="editor" class="hide"><summary>Selected clip</summary>
+    <video id="pv" controls playsinline loop></video>
+    <div id="facts" class="muted small"></div>
+    <div class="grid"><label>Name <input id="e_name"></label><label>Tags <input id="e_tags"></label>
+      <label>Use as <input id="e_use"></label><label>Notes / rights <input id="e_notes"></label>
+      <label class="inl"><input type="checkbox" id="e_chroma"> green screen</label><label>Key colour <input type="color" id="e_ckey"></label></div>
+    <div class="row"><button id="e_save" class="primary">Save</button><button id="e_del">Delete</button></div>
+    <div class="grid"><label>Trim: start (s) <input type="number" id="t_start" min="0" step="0.1" style="width:6em"></label>
+      <label>end (s) <input type="number" id="t_end" min="0" step="0.1" style="width:6em"></label></div>
+    <div class="row"><button id="t_go">Re-trim this clip</button><span class="muted small">times are within the stored clip</span></div>
+  </details>
+</section></div>
+<script src="/static/nav.js"></script>
+<script src="/studio/static/memes.js"></script>
+</body></html>

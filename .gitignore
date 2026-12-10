@@ -16,3 +16,7 @@ music/*
 !music/README.md
 !music/library.csv
 !assets/pieces/**/*.png
+
+# meme library clips are never committed (only the README)
+assets/memes/*
+!assets/memes/README.md

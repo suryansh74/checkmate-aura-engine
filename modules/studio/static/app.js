@@ -6,7 +6,7 @@ const el = (tag, attrs = {}, ...kids) => {
   for (const c of kids) e.append(c);
   return e;
 };
-let CAT, cfg, prep = null, arrows = [], metaDirty = false, lastResult = null, previewCtl = null, previewTimer = null;
+let pvT = 0, CAT, cfg, prep = null, arrows = [], metaDirty = false, lastResult = null, previewCtl = null, previewTimer = null;
 
 async function api(path, method = "GET", body, raw) {
   const r = await fetch(path, {method, headers: {"X-Requested-With": "studio", ...(raw ? {} : {"Content-Type": "application/json"})},
@@ -31,7 +31,7 @@ function readInput(e) {
 function writeInput(e, v) {
   if (e.type === "checkbox") e.checked = !!v; else e.value = v == null ? "" : v;
 }
-function syncInputs() { document.querySelectorAll("[data-k]").forEach(e => writeInput(e, getp(cfg, e.dataset.k))); renderCaps(); renderMarkers(); renderArrows(); themeSel(); pieceWarn(); audio(); }
+function syncInputs() { renderMemes(); document.querySelectorAll("[data-k]").forEach(e => writeInput(e, getp(cfg, e.dataset.k))); renderCaps(); renderMarkers(); renderArrows(); themeSel(); pieceWarn(); audio(); }
 function onInput(e) {
   const k = e.target.dataset.k;
   if (!k) return;
@@ -52,13 +52,59 @@ async function preview() {
   previewCtl = new AbortController();
   try {
     const r = await fetch("/studio/api/preview?w=720", {method: "POST", signal: previewCtl.signal,
-      headers: {"Content-Type": "application/json", "X-Requested-With": "studio"}, body: JSON.stringify({prepared: prep, config: cfg})});
+      headers: {"Content-Type": "application/json", "X-Requested-With": "studio"}, body: JSON.stringify({prepared: prep, config: cfg, t: pvT})});
     if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
     const url = URL.createObjectURL(await r.blob());
     const old = $("#pv").src; $("#pv").src = url; if (old.startsWith("blob:")) URL.revokeObjectURL(old);
     $("#pvmsg").classList.add("hide");
   } catch (e) { if (e.name !== "AbortError") { $("#pvmsg").textContent = e.message; $("#pvmsg").classList.remove("hide"); } }
 }
+
+// ---- meme layers ---------------------------------------------------------------------------------------------------
+function memeTotal() {
+  let t = cfg.duration;
+  for (const l of cfg.memes || []) {
+    if (!l.show || l.mode === "overlay") continue;
+    const m = CAT.memes.find(x => x.id === l.meme); if (!m) continue;
+    t += Math.min(l.duration || 1e9, l.loop && l.duration ? 1e9 : Math.max(0.2, m.duration - l.clip_start));
+  }
+  return t;
+}
+function syncPvt() {
+  const s = $("#pvt"); s.max = memeTotal().toFixed(1); if (pvT > +s.max) pvT = +s.max; s.value = pvT; $("#pvtv").textContent = pvT.toFixed(1) + " s";
+}
+$("#pvt").addEventListener("input", e => { pvT = +e.target.value; $("#pvtv").textContent = pvT.toFixed(1) + " s"; schedulePreview(); });
+function renderMemes() {
+  if (!cfg) return;
+  const box = $("#memelayers"); box.replaceChildren();
+  const f = (label, k, attrs = {}) => el("label", {}, label, el("input", {...attrs, "data-k": "memes." + k}));
+  (cfg.memes || []).forEach((l, i) => {
+    const p = i + ".";
+    const sel = el("select", {"data-k": "memes." + p + "meme"}, ...CAT.memes.map(m => el("option", {value: m.id, textContent: m.name + " (" + m.duration.toFixed(1) + "s" + (m.has_audio ? ", sound" : "") + ")"})));
+    if (!CAT.memes.some(m => m.id === l.meme)) sel.prepend(el("option", {value: l.meme, textContent: l.meme + " (missing!)"}));
+    const mode = el("select", {"data-k": "memes." + p + "mode"}, ...CAT.meme_modes.map(m => el("option", {value: m.id, textContent: m.label})));
+    const chk = (label, k) => el("label", {className: "inl"}, el("input", {type: "checkbox", "data-k": "memes." + p + k}), label);
+    const ck = el("select", {"data-k": "memes." + p + "chroma.on"}, el("option", {value: "", textContent: "library setting"}), el("option", {value: "true", textContent: "on"}), el("option", {value: "false", textContent: "off"}));
+    ck.onchange = e => { cfg.memes[i].chroma.on = e.target.value === "" ? null : e.target.value === "true"; schedulePreview(); syncPvt(); e.stopPropagation(); };
+    ck.value = l.chroma.on === null ? "" : String(l.chroma.on); ck.removeAttribute("data-k");
+    box.append(el("div", {className: "cap"}, el("b", {textContent: "Layer " + (i + 1) + " "}, el("button", {textContent: "remove", onclick: () => { cfg.memes.splice(i, 1); renderMemes(); syncInputs(); syncPvt(); schedulePreview(); loadDraft(); }})),
+      el("div", {className: "grid"}, el("label", {}, "Clip", sel), el("label", {}, "Placement", mode), chk("Visible", "show"),
+        f("Overlay centre x (0-1)", p + "x", {type: "number", min: 0, max: 1, step: 0.05, style: "width:5em"}), f("centre y (0-1)", p + "y", {type: "number", min: 0, max: 1, step: 0.05, style: "width:5em"}),
+        f("Width (0-1 of canvas)", p + "w", {type: "number", min: 0.05, max: 1, step: 0.05, style: "width:5em"}),
+        f("Start (s into the board)", p + "start", {type: "number", min: 0, step: 0.1, style: "width:5em"}), f("Duration (s, empty = whole clip)", p + "duration", {type: "number", min: 0.2, step: 0.1, style: "width:5em"}),
+        f("Skip first (s)", p + "clip_start", {type: "number", min: 0, step: 0.1, style: "width:5em"}), chk("Loop", "loop"),
+        chk("Meme sound", "audio"), f("Meme volume", p + "volume", {type: "range", min: 0, max: 2, step: 0.05}), f("Music level while it plays (1 = no ducking)", p + "duck", {type: "range", min: 0, max: 1, step: 0.05}),
+        el("label", {}, "Green-screen key", ck), f("Key colour", p + "chroma.color", {type: "color", value: "#00ff00"}), f("Similarity", p + "chroma.similarity", {type: "range", min: 0.01, max: 1, step: 0.01}), f("Blend", p + "chroma.blend", {type: "range", min: 0, max: 1, step: 0.01}))));
+  });
+  if (!CAT.memes.length) box.append(el("div", {className: "muted", textContent: "The library is empty - add clips in the Memes tab first."}));
+  syncPvt();
+}
+$("#addmeme").onclick = () => {
+  if (!CAT.memes.length) return say("Add a clip in the Memes tab first", "err");
+  const l = structuredClone(CAT.meme_layer); l.meme = CAT.memes[0].id; cfg.memes = cfg.memes || []; cfg.memes.push(l);
+  renderMemes(); syncInputs(); schedulePreview(); loadDraft();
+};
+document.addEventListener("input", e => { if (e.target.dataset && e.target.dataset.k && e.target.dataset.k.startsWith("memes.")) syncPvt(); });
 
 // ---- puzzle ---------------------------------------------------------------------------------------------------
 function filters() { const f = {}; document.querySelectorAll("[data-f]").forEach(e => f[e.dataset.f] = e.value); return f; }

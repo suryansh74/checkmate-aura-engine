@@ -25,7 +25,8 @@ from modules.shorts import config as C
 from modules.shorts.common import slug
 from modules.shorts.music import library as lib
 from modules.shorts.puzzle import pipeline, render, source
-from modules.studio import jobs
+from modules.studio import jobs, memes as memes_routes
+from modules.shorts import meme as M
 
 STATIC = Path(__file__).parent / "static"
 OUT = pipeline.OUT
@@ -57,6 +58,7 @@ def install(app: FastAPI) -> None:
     """Mount the studio into the game-browser app."""
     app.middleware("http")(guard)
     app.include_router(router)
+    app.include_router(memes_routes.router)
     app.mount(PREFIX + "/static", StaticFiles(directory=STATIC), name="studio-static")
 
 
@@ -145,7 +147,8 @@ def catalog():
     return {"default_config": C.normalize(None), "fonts": C.fonts(), "pieces": C.piece_sets(),
             "board_themes": [{"id": k, "label": v[0], "light": v[1], "dark": v[2]} for k, v in C.BOARD_THEMES.items()],
             "icons": [{"id": k, "label": v[0], "color": v[2]} for k, v in C.MARKER_ICONS.items()],
-            "presets": C.list_presets(), "music": music_rows(), "db_ready": source.DB_FILE.exists(),
+            "presets": C.list_presets(), "music": music_rows(), "memes": memes_routes.catalog(),
+            "meme_modes": [{"id": k, "label": v} for k, v in C.MEME_MODES.items()], "meme_layer": C.MEME_LAYER, "db_ready": source.DB_FILE.exists(),
             "filter_defaults": {"min_rating": flt.min_rating, "max_rating": flt.max_rating,
                                 "themes": ",".join(flt.themes), "exclude": ",".join(flt.exclude)}}
 
@@ -214,12 +217,18 @@ def puzzle_arrows(prep: dict = Body(...)):
 
 @router.post("/api/preview")
 def preview(body: dict = Body(...), w: int = 540):
+    """The final frame; with meme layers, the frame at time body["t"] (seconds on the final timeline)."""
     try:
         p, v = pipeline.unpack(body["prepared"])
-        img = render.render_from_config(body.get("config"), p, v)
+        cfg = C.normalize(body.get("config"))
+        img = render.render_from_config(cfg, p, v)
+        if cfg["memes"]:
+            plan = M.resolve(cfg)
+            if plan:
+                img = M.frame_at(cfg, img, float(body.get("t") or 0), plan)
     except (KeyError, TypeError) as e:
         bad(f"bad request: {e}")
-    except RuntimeError as e:
+    except (RuntimeError, ValueError) as e:
         bad(str(e))
     if 0 < w < img.width:
         img = img.resize((w, round(img.height * w / img.width)))
@@ -250,6 +259,7 @@ def api_render(body: dict = Body(...)):
     try:
         cfg = C.normalize(body.get("config"))
         pipeline.pick_track(cfg["music"])               # fail fast on a missing track
+        M.resolve(cfg)                                  # ... or a missing meme clip
     except ValueError as e:
         bad(str(e))
     return {"job": jobs.submit(f"render {body['prepared']['puzzle']['id']}", _render_job, body["prepared"], cfg,

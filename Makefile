@@ -55,7 +55,7 @@ analyzer-local:
 	$(PY) -m modules.approval.status --health
 
 test:
-	$(PY) -m unittest tests.test_game_stats tests.test_puzzle tests.test_studio tests.test_regression -v
+	$(PY) -m unittest tests.test_game_stats tests.test_puzzle tests.test_studio tests.test_memes tests.test_regression -v
 
 ui studio:
 	$(PY) -m modules.ui.server

@@ -11,6 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from modules.shorts import config as C
+from modules.shorts import meme as M
 from modules.shorts.common import ROOT, loudness, probe, run, slug
 from modules.shorts.music import library as lib
 from modules.shorts.puzzle import metadata, render, source, verify as vf
@@ -60,7 +61,7 @@ def make_video(frame_png: Path, audio_wav: Path | None, out: Path, dur: float) -
     run(cmd + ["-movflags", "+faststart", str(out)])
 
 
-def qc(mp4: Path, dur: float, target_lufs: float) -> dict:
+def qc(mp4: Path, dur: float, target_lufs: float, lufs_tol: float = 1.0) -> dict:
     info = probe(mp4)
     v = next((s for s in info["streams"] if s.get("codec_type") == "video"), {})
     a = next((s for s in info["streams"] if s.get("codec_type") == "audio"), None)
@@ -70,7 +71,7 @@ def qc(mp4: Path, dur: float, target_lufs: float) -> dict:
         "resolution_1080x1920": (v.get("width"), v.get("height")) == (1080, 1920),
         "duration_ok": abs(d - dur) <= 0.25,
         "has_audio": a is not None,
-        "lufs_ok": ld["lufs"] is not None and abs(ld["lufs"] - target_lufs) <= 1.0,
+        "lufs_ok": ld["lufs"] is not None and abs(ld["lufs"] - target_lufs) <= lufs_tol,
         "true_peak_ok": ld["true_peak_db"] is not None and ld["true_peak_db"] <= -0.5,
     }
     return {"pass": all(checks.values()), "checks": checks, "duration_s": round(d, 3),
@@ -103,23 +104,31 @@ def build_one(prep: dict, cfg: dict | None = None, out_root: Path = OUT, progres
     for old in out_dir.glob("*.mp4"):                       # a re-render replaces the earlier video
         old.unlink()
     track = pick_track(mc)
+    plan = M.resolve(cfg)                                    # meme layers (None = plain static Short)
+    total = plan.total if plan else dur                      # cuts add their length to the video
     clip = None
     if track:
         say(15, "music")
         src = lib.track_path(track)
-        start = mc["start"] if mc["start"] is not None else lib.find_section(src, dur, track.get("start_offset"))
+        start = mc["start"] if mc["start"] is not None else lib.find_section(src, total, track.get("start_offset"))
         wav = out_dir / "_audio.wav"
-        clip = lib.render_clip(src, start, dur, wav, lufs=mc["lufs"], fade=mc["fade"], volume=mc["volume"])
-        say(40, "encode")
-        make_video(thumb, wav, mp4, dur)
+        clip = lib.render_clip(src, start, total, wav, lufs=mc["lufs"], fade=mc["fade"], volume=mc["volume"])
+        say(40, "encode with meme layers" if plan else "encode")
+        if plan:
+            M.compose(plan, thumb, wav, mp4, cfg["canvas"]["bg"]["color"])
+        else:
+            make_video(thumb, wav, mp4, dur)
         wav.unlink(missing_ok=True)
     else:
-        say(40, "encode")
-        make_video(thumb, None, mp4, dur)
+        say(40, "encode with meme layers" if plan else "encode")
+        if plan:
+            M.compose(plan, thumb, None, mp4, cfg["canvas"]["bg"]["color"])
+        else:
+            make_video(thumb, None, mp4, dur)
     say(85, "quality check")
     target = mc["lufs"] + (20 * math.log10(mc["volume"]) if mc["volume"] > 0 else 0)     # volume slider lowers loudness
-    q = qc(mp4, dur, target)
-    if not track:
+    q = qc(mp4, total, target, 4.0 if plan and plan.has_meme_audio else 1.0)    # meme sound shifts the loudness
+    if not track and not (plan and plan.has_meme_audio):
         q["pass"] = False
         q["note"] = "no music (silent draft, not upload-ready)"
     meta = metadata.build(p, v, track)
@@ -136,6 +145,7 @@ def build_one(prep: dict, cfg: dict | None = None, out_root: Path = OUT, progres
         "on_screen": {"captions": caps, "arrows": v.threat_arrows},
         "music": ({k: track.get(k) for k in ("title", "artist", "license", "credit", "source_url")} | (clip or {}))
                  if track else None,
+        "memes": M.credits(plan), "video_duration": total,
         "video": mp4.name, "thumbnail": thumb.name, "qc": q, "render_s": round(time.time() - t0, 1),
         "render_config": cfg,
     })

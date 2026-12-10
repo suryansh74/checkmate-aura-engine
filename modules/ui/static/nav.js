@@ -3,7 +3,8 @@
 (function () {
   var TABS = [
     {href: "/", label: "Game browser", match: function (p) { return p === "/" || p.indexOf("/video") === 0; }},
-    {href: "/studio", label: "Puzzle Studio · style 3", match: function (p) { return p.indexOf("/studio") === 0; }},
+    {href: "/studio", label: "Puzzle Studio · style 3", match: function (p) { return p.indexOf("/studio") === 0 && p.indexOf("/studio/memes") !== 0; }},
+    {href: "/studio/memes", label: "Memes", match: function (p) { return p.indexOf("/studio/memes") === 0; }},
     // {href: "/studio2", label: "Reach edit · style 2", match: ...},
     // {href: "/studio1", label: "Legend edit · style 1", match: ...},
   ];

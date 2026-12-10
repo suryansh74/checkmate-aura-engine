@@ -183,6 +183,29 @@ Code layout for the next styles: `modules/shorts/config.py` (shared render-confi
 `modules/shorts/puzzle/pipeline.py` (style-3 steps), `modules/studio/` (FastAPI router + plain HTML/JS, no Node build). Style 2 and 1 add their own builder next to `puzzle/` and a section in the page.
 Tests: `make test` (tests/test_studio.py covers both pages on :8000).
 
+## Meme clips (video memes)
+
+Build a library of short meme clips and drop them into Shorts as a meme layer. The same config block works for the style-3 puzzle builder now and for the style 2 / 1 builders later.
+
+**Rights:** only use clips you have the rights to, clips under a licence that allows it (e.g. Creative Commons), or short fair-use excerpts. Downloading a clip does not give you the right to use it; you are responsible for copyright claims.
+
+Library on disk: `assets/memes/<id>/` = `clip.mp4` (normalised to 1080 wide, 30 fps, h264 + aac), `thumb.jpg`, `meta.json`
+(name, tags, source URL, source trim, duration, has_audio, "use as" hints reaction/intro/outro/brilliant/blunder/mate, green-screen default + key colour, license note).
+Clips are not committed to git.
+
+- **Web:** `make ui` -> top bar **Memes** (http://127.0.0.1:8000/studio/memes): add from a YouTube/Shorts URL with start/end trim, or upload a file;
+  browse, search, filter by tag / use, preview, edit name/tags/use/green-screen, re-trim, delete.
+- **Puzzle Studio:** section **7b · Meme layers** - pick a clip, placement (overlay box on the board, full-screen cut before or after the board),
+  position, size, start, duration, loop, meme sound on/off, meme volume, music ducking while the meme sounds, green-screen key.
+  The "Preview at" slider shows the frame at any time. Saved in presets, so `make puzzles PRESET=name` uses them too.
+- **CLI:** `python -m modules.memes add-url URL --start 3 --end 9 --name N --tags a,b` · `add-file clip.mp4` · `list` · `delete ID` ·
+  `python -m modules.shorts.puzzle make --preset mylook` or add one layer: `... make --meme ID --meme-mode overlay|cut_before|cut_after --meme-start 2`.
+
+Cuts add their length to the video (`duration` stays the length of the board part). Config key `memes` (list of layers, schema `MEME_LAYER` in `modules/shorts/config.py`);
+compositing in `modules/shorts/meme.py` (one ffmpeg filter graph).
+Downloader: yt-dlp with a JS runtime and a fallback, same approach as the Video creator bot's downloader. For age-gated / bot-checked videos set
+`AURA_YTDLP_COOKIES=/path/cookies.txt` or `AURA_YTDLP_COOKIES_FROM_BROWSER=chrome` in `.env`.
+
 ## Dataset
 Download the Kaggle dataset once and place the CSV in `data/`.
 

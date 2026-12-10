@@ -52,7 +52,25 @@ DEFAULT_CONFIG: dict = {
                 "color": "#ffffff", "y": 1730, "stroke": 0, "stroke_color": "#000000", "shadow": True},
     },
     "music": {"track": "auto", "start": None, "volume": 1.0, "lufs": -14.0, "fade": 1.2},   # track: auto | none | file
+    # Meme layers (generic - any style's builder can read this list; see modules/shorts/meme.py). Each item is MEME_LAYER.
+    "memes": [],
 }
+
+MEME_MODES = {"overlay": "Overlay box on the board", "cut_before": "Full-screen cut before the board",
+              "cut_after": "Full-screen cut after the board"}
+MEME_LAYER = {
+    "meme": "",                 # library id (assets/memes/<id>)
+    "show": True,
+    "mode": "overlay",          # overlay | cut_before | cut_after  (cuts add their length to the video; "duration" is the board part)
+    "x": 0.5, "y": 0.5, "w": 0.7,   # overlay: centre and width as fractions of the 1080x1920 canvas
+    "start": 0.0,               # overlay: seconds after the board starts (cuts ignore it)
+    "duration": None,           # seconds shown; None = the rest of the clip
+    "clip_start": 0.0,          # skip this many seconds at the start of the clip
+    "loop": False,
+    "audio": True, "volume": 1.0, "duck": 0.25,        # duck = music level (0-1) while the meme's own sound plays; 1 = no ducking
+    "chroma": {"on": None, "color": None, "similarity": 0.3, "blend": 0.1},   # on/color None = use the library entry's setting
+}
+MAX_MEME_LAYERS = 6
 
 BOARD_THEMES = {   # id: (label, light, dark)
     "blue": ("Blue (default)", "#ebdfc3", "#2b5587"),
@@ -203,7 +221,28 @@ def normalize(cfg: dict | None) -> dict:
     mu["volume"] = _num(mu["volume"], 0.0, 1.0, 1.0)
     mu["lufs"] = _num(mu["lufs"], -30, -6, -14.0)
     mu["fade"] = _num(mu["fade"], 0, 5, 1.2)
+    c["memes"] = [m for m in (_meme_layer(x) for x in (c.get("memes") or [])[:MAX_MEME_LAYERS]) if m]
     return c
+
+
+def _meme_layer(m) -> dict | None:
+    if not isinstance(m, dict):
+        return None
+    D = MEME_LAYER
+    i = str(m.get("meme", ""))
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_\-]{0,47}", i):
+        return None
+    ch = m.get("chroma") if isinstance(m.get("chroma"), dict) else {}
+    on = ch.get("on")
+    return {"meme": i, "show": _bool(m.get("show"), True),
+            "mode": m.get("mode") if m.get("mode") in MEME_MODES else "overlay",
+            "x": _num(m.get("x"), 0, 1, D["x"]), "y": _num(m.get("y"), 0, 1, D["y"]), "w": _num(m.get("w"), 0.05, 1.0, D["w"]),
+            "start": _num(m.get("start"), 0, 600, 0.0),
+            "duration": None if m.get("duration") in (None, "") else _num(m.get("duration"), 0.2, 120, None),
+            "clip_start": _num(m.get("clip_start"), 0, 600, 0.0), "loop": _bool(m.get("loop"), False),
+            "audio": _bool(m.get("audio"), True), "volume": _num(m.get("volume"), 0, 2, 1.0), "duck": _num(m.get("duck"), 0, 1, 0.25),
+            "chroma": {"on": on if isinstance(on, bool) else None, "color": _col(ch.get("color"), "") or None,
+                       "similarity": _num(ch.get("similarity"), 0.01, 1, 0.3), "blend": _num(ch.get("blend"), 0, 1, 0.1)}}
 
 
 # ---- presets -------------------------------------------------------------------------------------------------

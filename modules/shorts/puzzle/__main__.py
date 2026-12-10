@@ -41,6 +41,9 @@ def cmd_make(args) -> int:
         return 2
     if args.duration is not None:
         rcfg["duration"] = args.duration
+    if args.meme:
+        rcfg.setdefault("memes", []).append({"meme": args.meme, "mode": args.meme_mode, "start": args.meme_start,
+                                             "audio": not args.meme_mute})
     if args.lufs is not None:
         rcfg["music"]["lufs"] = args.lufs
     rcfg = C.normalize(rcfg)
@@ -105,6 +108,10 @@ def main(argv=None) -> int:
     m.add_argument("--duration", type=float, help="seconds (default: from the preset, 15)")
     m.add_argument("--lufs", type=float, help="loudness target (default: from the preset, -14)")
     m.add_argument("--preset", help="look from presets/NAME.json (create and edit presets in the web studio: make studio)")
+    m.add_argument("--meme", help="add a meme layer: id from the meme library (python -m modules.memes list); more layers via a preset")
+    m.add_argument("--meme-mode", default="overlay", choices=list(C.MEME_MODES), help="overlay | cut_before | cut_after")
+    m.add_argument("--meme-start", type=float, default=0.0, help="overlay: seconds after the board starts")
+    m.add_argument("--meme-mute", action="store_true", help="do not play the meme clip's own sound")
     m.add_argument("--fetch", action="store_true", help="if the music library is empty, download NCS tracks first")
     m.add_argument("--fetch-limit", type=int, default=5)
     m.add_argument("--no-ledger", action="store_true", help="do not record the puzzles as used (tests)")
