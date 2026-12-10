@@ -235,7 +235,7 @@ def index():
 def main():
     import os
     import uvicorn
-    host = os.environ.get("AURA_HOST", "127.0.0.1")          # the Docker image sets 0.0.0.0; compose publishes it on 127.0.0.1 only
+    host = os.environ.get("AURA_HOST", "127.0.0.1")
     print("Checkmate Aura: http://localhost:8000 (game browser)   http://localhost:8000/studio (puzzle studio)   Ctrl+C to stop")
     uvicorn.run(app, host=host, port=8000, log_level="warning")
 

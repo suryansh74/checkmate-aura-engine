@@ -3,7 +3,6 @@
     python scripts/get_stockfish.py              # pick the build for this OS/CPU
     python scripts/get_stockfish.py --asset stockfish-ubuntu-x86-64.tar   # force a build (e.g. old CPU without AVX2)
     python scripts/get_stockfish.py --list
-    python scripts/get_stockfish.py --dest /opt/stockfish   # (the Dockerfile does this once, in its own cached layer)
 
 If the destination already reports Stockfish 17.1 nothing is downloaded or written (use --force to reinstall).
 The binary is written to a temporary file and moved into place with os.replace(), so replacing a binary that is

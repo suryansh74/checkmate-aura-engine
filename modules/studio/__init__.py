@@ -1,1 +1,1 @@
-"""Local web studio for Shorts: python -m modules.studio  (http://127.0.0.1:8765)."""
+"""Puzzle Studio (style 3 Shorts), a tab of the web app at http://127.0.0.1:8000/studio (see modules/ui/server.py)."""

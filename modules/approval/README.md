@@ -8,7 +8,7 @@ Run everything from the repo root with `make` (same on Windows, Linux and macOS)
 
 Dataset row -> fetch game -> Analyzer API -> **one summary row** appended to
 `outputs/approval/full_game_stats.csv` -> the game is thrown away. Stop any time and run it again:
-it continues where it stopped. Needs the engine image: `make build` once.
+it continues where it stopped. Needs Stockfish 17.1: `./setup.sh` once.
 
 Rows collected before the game-level columns existed: `make backfill N=2000` fills them (see the main README).
 

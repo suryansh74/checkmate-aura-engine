@@ -29,12 +29,12 @@ def analyzer_up() -> bool:
 def main() -> int:
     if "--health" in sys.argv:
         ok, info = local_engine_status()
-        print(f"Engine {'is READY' if ok else 'is NOT ready'}: {info}" + ("" if ok else "  -> run: make build"))
+        print(f"Engine {'is READY' if ok else 'is NOT ready'}: {info}" + ("" if ok else "  -> run: ./setup.sh"))
         return 0 if ok else 1
 
     print(f"Dataset:         {'found' if DATASET.exists() else 'MISSING'}  {DATASET}")
     ok, info = local_engine_status()
-    print(f"Engine:          {'READY' if ok else 'NOT READY  (make build)'}  {info}")
+    print(f"Engine:          {'READY' if ok else 'NOT READY  (run ./setup.sh)'}  {info}")
 
     with store.locked():
         rows = store.load()
