@@ -1,0 +1,4 @@
+Piece set: merida
+Author: Armando Hernandez Marroquin
+License: GPLv2+ (https://www.gnu.org/licenses/gpl-2.0.txt)
+Source: https://github.com/lichess-org/lila/tree/master/public/piece/merida (lichess-org/lila COPYING.md)

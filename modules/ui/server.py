@@ -1,7 +1,7 @@
 """
-Game browser - local web page to review the best game before making a Short.
+Game browser - local web page to review the best game before making a Short. Also hosts the Puzzle Studio (/studio).
 
-    make ui          ->  http://localhost:8000
+    make ui          ->  http://localhost:8000   (Puzzle Studio: http://localhost:8000/studio)
 
 Pick a style, press Go: the best not-yet-decided game of the persistent CSV is fetched, analysed (once,
 cached in outputs/selected/) and shown on a board with a chess.com-style move list.
@@ -17,12 +17,14 @@ import chess
 import chess.pgn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from modules.approval import decisions
 from modules.approval import full_dataset_stats as collector
 from modules.approval import select_top_games as sel
 from modules.approval import stats_store as store
+from modules.studio import server as studio
 from modules.ui import video_routes
 from modules.video import hooks as _hooks
 
@@ -30,6 +32,8 @@ STATIC = Path(__file__).parent / "static"
 _hooks.load_dotenv()                          # GROQ_API_KEY etc. from .env (git-ignored)
 app = FastAPI(title="Checkmate Aura - game browser")
 app.include_router(video_routes.router)
+studio.install(app)                           # Puzzle Studio at /studio (same server, same port)
+app.mount("/static", StaticFiles(directory=STATIC), name="static")      # shared nav.js
 
 # Styles = content recipes. Only styles that have data behind them are enabled.
 STYLES = [
@@ -106,6 +110,8 @@ def _candidate_json(r: dict) -> dict:
             "white_brilliants": r.get("white_brilliants"), "black_brilliants": r.get("black_brilliants"),
             "highest_brilliant_score": r.get("highest_brilliant_score"),
             "overall_accuracy": r.get("overall_accuracy"), "total_moves": r.get("total_moves"),
+            **{k: r.get(k) for k in ("short_score", "winner_brilliants", "best_sac_piece", "sac_material", "only_move_count",
+                                     "ends_in_mate", "termination", "comeback", "rating_diff", "brilliant_phase")},
             "decision": d.get("status", "pending")}
 
 
@@ -227,9 +233,11 @@ def index():
 
 
 def main():
+    import os
     import uvicorn
-    print("Game browser: http://localhost:8000   (Ctrl+C to stop)")
-    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")
+    host = os.environ.get("AURA_HOST", "127.0.0.1")
+    print("Checkmate Aura: http://localhost:8000 (game browser)   http://localhost:8000/studio (puzzle studio)   Ctrl+C to stop")
+    uvicorn.run(app, host=host, port=8000, log_level="warning")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,4 @@
+Piece set: staunty
+Author: sadsnake1
+License: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/)
+Source: https://github.com/lichess-org/lila/tree/master/public/piece/staunty (lichess-org/lila COPYING.md)

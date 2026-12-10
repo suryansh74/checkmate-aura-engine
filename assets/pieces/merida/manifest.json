@@ -1,0 +1,8 @@
+{
+ "name": "merida",
+ "author": "Armando Hernandez Marroquin",
+ "license": "GPLv2+",
+ "license_url": "https://www.gnu.org/licenses/gpl-2.0.txt",
+ "commercial_ok": true,
+ "source": "https://github.com/lichess-org/lila/tree/master/public/piece/merida"
+}

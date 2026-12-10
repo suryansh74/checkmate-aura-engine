@@ -1,0 +1,8 @@
+{
+ "name": "rhosgfx",
+ "author": "RhosGFX",
+ "license": "CC0 1.0",
+ "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+ "commercial_ok": true,
+ "source": "https://github.com/lichess-org/lila/tree/master/public/piece/rhosgfx"
+}

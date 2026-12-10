@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checkmate Aura Studio</title><link rel="stylesheet" href="/studio/static/style.css"></head>
+<body>
+<header><b>Puzzle Studio</b> <span class="tag">style 3 · puzzle Shorts</span>
+  <span class="grow"></span><span id="status" class="muted"></span></header>
+<main>
+<section id="left">
+  <div id="stage"><img id="pv" alt="preview"><div id="pvmsg">Pick a puzzle to see the preview</div></div>
+  <div class="row"><button id="render" class="primary" disabled>Render MP4</button>
+    <label class="inl"><input type="checkbox" id="ledger" checked> mark puzzle as used</label></div>
+  <div id="job" class="hide"><div class="bar"><i id="barfill"></i></div><div id="jobstep" class="muted"></div></div>
+  <div id="result" class="hide">
+    <video id="vid" controls playsinline></video>
+    <div class="row"><a id="dl" class="btn" download>Download MP4</a><a id="dlt" class="btn" download>Thumbnail</a>
+      <span id="qc" class="muted"></span></div>
+    <div class="muted" id="where"></div>
+  </div>
+</section>
+<section id="right">
+<details open><summary>1 · Puzzle</summary>
+  <div class="grid">
+    <label>Rating <input type="number" data-f="min_rating" style="width:5em"> to <input type="number" data-f="max_rating" style="width:5em"></label>
+    <label>Themes (any of) <input data-f="themes" placeholder="mateIn2,sacrifice… empty = all"></label>
+    <label>Exclude themes <input data-f="exclude"></label>
+  </div>
+  <div class="row"><button id="random" class="primary">Random unused puzzle</button><span id="pinfo" class="muted"></span></div>
+  <details class="sub"><summary>…or paste a position</summary>
+    <label>FEN (solver to move) <input id="fen" placeholder="r1bqkb1r/… w KQkq - 0 1"></label>
+    <label>Solution (SAN or UCI) <input id="sol" placeholder="Qd8+ Kxd8 Bg5+"></label>
+    <div class="row"><button id="custom">Verify with Stockfish</button><label class="inl"><input type="checkbox" id="uniq" checked> first move must be the only good one</label></div>
+  </details>
+  <div id="pdetail" class="muted"></div>
+</details>
+
+<details open><summary>2 · Board &amp; pieces</summary>
+  <div class="grid">
+    <label>Theme <select id="theme"></select></label>
+    <label>Light squares <input type="color" data-k="board.light"></label>
+    <label>Dark squares <input type="color" data-k="board.dark"></label>
+    <label class="inl"><input type="checkbox" data-k="board.coords"> Coordinates</label>
+    <label>Orientation <select data-k="board.flip"><option value="auto">auto (side to move at the bottom)</option><option value="white">white</option><option value="black">black</option></select></label>
+    <label>Board border <input type="number" data-k="board.border.width" min="0" max="60" style="width:4em"> px <input type="color" data-k="board.border.color"></label>
+    <label>Piece set <select data-k="pieces.set" id="pieceset"></select></label>
+    <label>Piece size <input type="range" min="0.6" max="1.2" step="0.02" data-k="pieces.scale"></label>
+  </div>
+  <div id="pwarn" class="warn hide"></div>
+  <div class="muted small">Add your own set: drop a folder with wK.svg … bP.svg (or .png) into <code>assets/pieces/&lt;name&gt;/</code>, then reload this page.</div>
+</details>
+
+<details><summary>3 · Background &amp; frame</summary>
+  <div class="grid">
+    <label>Background <select data-k="canvas.bg.mode"><option value="solid">solid</option><option value="gradient">gradient (top → bottom)</option></select></label>
+    <label>Colour <input type="color" data-k="canvas.bg.color"></label>
+    <label>Colour 2 (bottom) <input type="color" data-k="canvas.bg.color2"></label>
+    <label class="inl"><input type="checkbox" data-k="canvas.frame.show"> Gold frame</label>
+    <label>Frame colour <input type="color" data-k="canvas.frame.color"></label>
+    <label>Corner brackets <input type="color" data-k="canvas.frame.bracket_color"></label>
+    <label class="inl"><input type="checkbox" data-k="canvas.watermark.show"> Watermark</label>
+    <label>Text <input data-k="canvas.watermark.text"></label>
+    <label>Colour <input type="color" data-k="canvas.watermark.color"></label>
+  </div>
+</details>
+
+<details><summary>4 · Arrows</summary>
+  <div class="grid">
+    <label class="inl"><input type="checkbox" data-k="arrows.show"> Show arrows</label>
+    <label>Colour <input type="color" data-k="arrows.color"></label>
+    <label>Opacity <input type="range" min="0.1" max="1" step="0.05" data-k="arrows.opacity"></label>
+    <label>Thickness <input type="range" min="0.3" max="2.5" step="0.1" data-k="arrows.thickness"></label>
+  </div>
+  <div id="arrowlist" class="muted">Arrows come from the puzzle (Stockfish threats). Pick a puzzle first.</div>
+</details>
+
+<details><summary>5 · Move icons &amp; markers</summary>
+  <div id="markers"></div>
+  <button id="addmarker">+ Add badge</button>
+  <div class="muted small">Square: a1–h8, or “first move: to / from square”. Icons: brilliant !!, great !, check +, mate #, custom text…</div>
+</details>
+
+<details><summary>6 · Captions</summary>
+  <div class="muted small">Variables: {SIDE} {Side} {main} {threat} {rating} {mate_in} {id}. An empty result hides that line.</div>
+  <div id="caps"></div>
+</details>
+
+<details><summary>7 · Music &amp; duration</summary>
+  <div class="grid">
+    <label>Track <select id="track" data-k="music.track"></select></label>
+    <label>Preview <audio id="aud" controls preload="none"></audio></label>
+    <label>Start at (s, empty = auto) <input type="number" min="0" step="0.5" data-k="music.start" style="width:6em"></label>
+    <label>Volume <input type="range" min="0" max="1" step="0.05" data-k="music.volume"></label>
+    <label>Loudness target (LUFS) <input type="number" min="-30" max="-6" step="0.5" data-k="music.lufs" style="width:5em"></label>
+    <label>Fade-out (s) <input type="number" min="0" max="5" step="0.2" data-k="music.fade" style="width:5em"></label>
+    <label>Duration (s) <input type="number" min="3" max="60" step="1" data-k="duration" style="width:5em"></label>
+  </div>
+  <div class="row"><button id="fetchmusic">Fetch more NCS tracks</button><span id="musicmsg" class="muted"></span></div>
+  <details class="sub"><summary>Upload my own track</summary>
+    <div class="grid"><label>File <input type="file" id="up" accept="audio/*"></label>
+    <label>Title <input id="up_title"></label><label>Artist <input id="up_artist"></label>
+    <label>License / source <input id="up_license" placeholder="e.g. bought on Epidemic, own work"></label>
+    <label>Credit text for the description <input id="up_credit"></label></div>
+    <button id="upload">Upload</button> <span class="muted small">You are responsible for having the rights to use it.</span>
+  </details>
+</details>
+
+<details id="memebox"><summary>7b · Meme layers (video clips)</summary>
+  <div class="muted small">Add clips in the <a href="/studio/memes" style="color:#faca4c">Memes</a> tab. A layer is an overlay box on the board, or a full-screen cut before/after it (cuts add their length to the video). Use only clips you have the rights to.</div>
+  <div id="memelayers"></div>
+  <div class="row"><button id="addmeme">+ Add meme layer</button>
+    <label class="inl">Preview at <input type="range" id="pvt" min="0" max="15" step="0.1" value="0" style="width:180px"> <span id="pvtv">0.0 s</span></label></div>
+</details>
+
+<details open><summary>8 · Title, description, pinned comment</summary>
+  <label>Title <input id="m_title"></label>
+  <label>Description <textarea id="m_desc" rows="9"></textarea></label>
+  <label>Pinned comment <textarea id="m_pin" rows="2"></textarea></label>
+  <div class="row"><button id="savemeta" disabled>Save edits to the rendered video's metadata</button><span id="metamsg" class="muted"></span></div>
+</details>
+
+<details><summary>9 · Presets</summary>
+  <div class="row"><select id="preset"></select><button id="pload">Load</button><button id="pdel">Delete</button></div>
+  <div class="row"><input id="pname" placeholder="new preset name"><button id="psave">Save current look</button><button id="preset0">Reset to defaults</button></div>
+</details>
+
+<details><summary>10 · Batch</summary>
+  <div class="row"><label>How many <input type="number" id="bn" value="5" min="1" max="50" style="width:4em"></label>
+  <button id="batch">Render N random puzzles with this look</button></div>
+  <div class="muted small">Uses the rating/theme filters above and the current look, music “auto” rotates tracks.</div>
+  <div id="bres"></div>
+</details>
+</section>
+</main>
+<script src="/static/nav.js"></script>
+<script src="/studio/static/app.js"></script>
+</body></html>
