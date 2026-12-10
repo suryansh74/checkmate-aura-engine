@@ -68,6 +68,42 @@ They check the Immortal (22.Qf6+), Evergreen (20.Rxe7+, 21.Qxd7+), Lasker-Bauer 
 The only LLM code is the "More ideas" button on the video page (Groq). It is **off** unless `.env` has both
 `AURA_ENABLE_LLM=1` and `GROQ_API_KEY`. Everything works without it; hooks come from verified-fact templates.
 
+## Style 3 puzzle Shorts (one command, offline)
+Static puzzle image (blue/cream board in a gold frame, "WHITE TO MOVE / CAN YOU FIND IT?", info line such as
+"BLACK THREATENS MATE" / "WHITE MATES IN 5", red threat arrows) over ~15 s of music at -14 LUFS, 1080x1920.
+
+One-time setup (Linux): `sudo apt install ffmpeg`, then `./setup.sh` (installs Python deps + Stockfish 17.1). Add music:
+```bash
+python -m modules.shorts.music fetch --limit 5     # optional: NCS phonk (free to use with credit), needs yt-dlp
+```
+Make videos:
+```bash
+python -m modules.shorts.puzzle make --n 10        # or: make puzzles N_PUZZLES=10
+python -m modules.shorts.puzzle make --n 3 --fetch # downloads NCS tracks first if music/ is empty
+python -m modules.shorts.puzzle make --fen "rnb1kb1r/pp3ppp/2p5/4q3/4n3/3Q4/PPPB1PPP/2KR1BNR w kq - 0 9" --solution "Qd8+ Kxd8 Bg5+ Kc7 Bd8#"
+```
+Each video goes to `outputs/shorts/puzzle/<puzzle id>/`: the MP4, `thumbnail.png`, `metadata.json` and
+`metadata.txt` (title, description with the solution behind a spoiler + Lichess link + music credit + hashtags,
+pinned comment), and a QC result (duration, resolution, loudness). Only videos that pass QC are recorded in
+`outputs/puzzles/used.json`, so the next run picks new puzzles.
+
+What happens:
+1. Puzzles come from the Lichess puzzle database (CC0). It is downloaded once (~300 MB) to `outputs/cache/`; or
+   use your own file with `--csv`. Filters: `--min-rating 1800 --max-rating 2600`, `--themes` (default: mates in 2-5,
+   sacrifice, smothered mate, double check, attraction, deflection), `--exclude-themes` (default: slow endgames),
+   `--min-moves 3`, `--min-popularity 80`, `--min-plays 1000`. Order is fixed by `--seed` (default "aura").
+2. Stockfish 17.1 checks that the first move is the best and the only good one (`--depth 20`), reads "MATES IN N" from
+   the mate score, and finds the opponent's threat with a null move (mate threats, or a capture of a piece).
+3. The frame is drawn with Pillow (fonts and pieces are in `assets/`), then ffmpeg makes the MP4.
+4. Music: the least-used track in `music/library.csv`; librosa finds the most energetic ~15 s (or use start_offset);
+   ffmpeg loudnorm brings it to -14 LUFS with a fade-out. See `music/README.md`.
+5. Titles, descriptions and pinned comments come from fixed templates. Optional: with `AURA_ENABLE_LLM=1` and
+   `GROQ_API_KEY` in `.env`, Groq writes the title and pinned comment (checked: no move notation; any error falls back
+   to the templates). Nothing else uses an LLM.
+
+About 4-7 s per video on one thread after the first run (the first run also builds the puzzle pool: ~20 s).
+Tests: `python -m unittest tests.test_puzzle -v` (under 2 s).
+
 ## Dataset
 Download the Kaggle dataset once and place the CSV in `data/`.
 
@@ -88,6 +124,8 @@ make stockfish              # once: Stockfish 17.1 into ./bin (setup.sh does thi
 make analyze PGN=game.pgn   # analyse one PGN locally, writes game.csv
 make test                   # regression tests (4 famous games, ~1 min)
 make analyzer-local         # is the local analyzer ready? (Stockfish version)
+make puzzles N_PUZZLES=10   # style 3: 10 puzzle Shorts -> outputs/shorts/puzzle/
+make music-fetch            # optional: download NCS phonk tracks into music/
 make analyzer-up            # optional: old Docker WintrChess API (use with ANALYZER_MODE=api; make wintrchess first)
 make push m=message         # commit, pull --rebase, push
 ```

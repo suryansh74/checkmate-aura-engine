@@ -14,13 +14,14 @@ endif
 
 DATASET ?= data/brilliants_no_stalemates.csv
 N       ?= 500
+N_PUZZLES ?= 10
 m       ?= Update
 # lowercase works too:  make select k=10   make test-fetch game=abcd1234
 K       ?= $(k)
 GAME    ?= $(game)
 COMPOSE := docker compose -f services/analyzer/docker-compose.yml
 
-.PHONY: help setup stockfish analyze analyzer-local test wintrchess analyzer-up analyzer-down collect select ui test-top test-fetch test-analyze status push spike-render spike-render
+.PHONY: help setup stockfish analyze analyzer-local test puzzles music-fetch wintrchess analyzer-up analyzer-down collect select ui test-top test-fetch test-analyze status push spike-render spike-render
 
 help:
 	@echo Checkmate Aura Engine
@@ -34,6 +35,8 @@ help:
 	@echo   make analyze PGN=game.pgn - analyse one PGN locally, no Docker - brilliants, accuracy, CSV next to it
 	@echo   make analyzer-local - check the local analyzer - Stockfish version
 	@echo   make test - regression tests on 4 famous games, about 1 minute
+	@echo   make puzzles N_PUZZLES=10 - style 3 puzzle Shorts, finished MP4s in outputs/shorts/puzzle
+	@echo   make music-fetch - optional - download NCS phonk tracks into music/
 	@echo   make analyzer-up / analyzer-down - optional old Docker analyzer API on port 3001 - use with ANALYZER_MODE=api
 	@echo   make wintrchess - once - download the WintrChess source the analyzer needs
 	@echo   make status - what is done
@@ -60,7 +63,13 @@ analyzer-local:
 	$(PY) -m modules.approval.status --health
 
 test:
-	$(PY) -m unittest tests.test_regression -v
+	$(PY) -m unittest tests.test_puzzle tests.test_regression -v
+
+puzzles:
+	$(PY) -m modules.shorts.puzzle make --n $(N_PUZZLES)
+
+music-fetch:
+	$(PY) -m modules.shorts.music fetch --limit 5
 
 wintrchess:
 	$(PY) scripts/setup_wintrchess.py

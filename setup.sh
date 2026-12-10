@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -e
+command -v ffmpeg >/dev/null || echo "NOTE: ffmpeg is needed for videos: sudo apt install ffmpeg"
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
