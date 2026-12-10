@@ -5,92 +5,14 @@ Everything is local and deterministic; no Grok Bot, no LLM unless AURA_ENABLE_LL
 """
 
 import argparse
-import json
-import shutil
 import sys
 import time
-from pathlib import Path
 
-from modules.shorts.common import ROOT, load_env, need_ffmpeg, probe, loudness, run, slug
-from modules.shorts.puzzle import source, verify as vf, render, metadata
-from modules.shorts.puzzle.render import GOLD, TEAL
+from modules.shorts import config as C
+from modules.shorts.common import ROOT, load_env, need_ffmpeg
+from modules.shorts.puzzle import source, pipeline
+from modules.shorts.puzzle.pipeline import OUT
 from modules.shorts.music import library as lib
-
-OUT = ROOT / "outputs" / "shorts" / "puzzle"
-
-
-def make_video(frame_png: Path, audio_wav: Path, out: Path, dur: float) -> None:
-    run(["ffmpeg", "-hide_banner", "-nostdin", "-y", "-loop", "1", "-framerate", "30", "-i", str(frame_png),
-         "-i", str(audio_wav), "-t", f"{dur:.3f}", "-c:v", "libx264", "-preset", "medium", "-tune", "stillimage",
-         "-crf", "18", "-pix_fmt", "yuv420p", "-r", "30", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
-         "-movflags", "+faststart", "-shortest", str(out)])
-
-
-def qc(mp4: Path, dur: float, target_lufs: float) -> dict:
-    info = probe(mp4)
-    v = next((s for s in info["streams"] if s.get("codec_type") == "video"), {})
-    a = next((s for s in info["streams"] if s.get("codec_type") == "audio"), None)
-    d = float(info["format"]["duration"])
-    ld = loudness(mp4) if a else {"lufs": None, "true_peak_db": None}
-    checks = {
-        "resolution_1080x1920": (v.get("width"), v.get("height")) == (1080, 1920),
-        "duration_ok": abs(d - dur) <= 0.25,
-        "has_audio": a is not None,
-        "lufs_ok": ld["lufs"] is not None and abs(ld["lufs"] - target_lufs) <= 1.0,
-        "true_peak_ok": ld["true_peak_db"] is not None and ld["true_peak_db"] <= -0.5,
-    }
-    return {"pass": all(checks.values()), "checks": checks, "duration_s": round(d, 3),
-            "width": v.get("width"), "height": v.get("height"), **ld}
-
-
-def build_one(p: source.Puzzle, eng, args, track: dict | None) -> dict:
-    t0 = time.time()
-    v = vf.verify(p.fen, p.solution, eng, depth=args.depth, threat_depth=args.threat_depth,
-                  require_unique=not args.allow_non_unique)
-    if not v.ok:
-        return {"ok": False, "id": p.id, "reason": v.reason}
-    side = p.side.upper()
-    info = ([(v.threat_text, TEAL)] if v.threat_text else []) + [(v.info_main, GOLD)]
-    out_dir = OUT / p.id
-    out_dir.mkdir(parents=True, exist_ok=True)
-    frame = render.render_frame(p.fen, f"{side} TO MOVE", "CAN YOU FIND IT?", info, v.threat_arrows)
-    thumb = out_dir / "thumbnail.png"
-    frame.save(thumb)
-    name = slug(f"{p.id} {side} to move {v.info_main if v.mate_in else ''}")
-    mp4 = out_dir / f"{name}.mp4"
-    clip = None
-    if track:
-        src = lib.track_path(track)
-        start = lib.find_section(src, args.duration, track.get("start_offset"))
-        wav = out_dir / "_audio.wav"
-        clip = lib.render_clip(src, start, args.duration, wav, lufs=args.lufs)
-        make_video(thumb, wav, mp4, args.duration)
-        wav.unlink(missing_ok=True)
-    else:
-        run(["ffmpeg", "-hide_banner", "-nostdin", "-y", "-loop", "1", "-framerate", "30", "-i", str(thumb),
-             "-t", f"{args.duration:.3f}", "-c:v", "libx264", "-tune", "stillimage", "-crf", "18",
-             "-pix_fmt", "yuv420p", "-r", "30", str(mp4)])
-    q = qc(mp4, args.duration, args.lufs)
-    if not track:
-        q["pass"] = False
-        q["note"] = "no music (music/library.csv is empty) - silent draft, not upload-ready"
-    meta = metadata.build(p, v, track)
-    meta.update({
-        "puzzle_id": p.id, "source": p.source, "lichess_url": p.url, "game_url": p.game_url, "rating": p.rating,
-        "themes": p.themes, "fen": p.fen, "side_to_move": p.side, "solution_uci": p.solution,
-        "stockfish": {"best": v.best_uci, "unique": v.unique, "mate_in": v.mate_in, "eval_cp": v.eval_cp,
-                      "second_cp": v.second_cp, "depth": args.depth, "engine": eng.version},
-        "on_screen": {"hook": [f"{side} TO MOVE", "CAN YOU FIND IT?"], "info": [t for t, _ in info],
-                      "arrows": v.threat_arrows},
-        "music": ({k: track.get(k) for k in ("title", "artist", "license", "credit", "source_url")} | (clip or {}))
-                 if track else None,
-        "video": mp4.name, "thumbnail": thumb.name, "qc": q, "render_s": round(time.time() - t0, 1),
-    })
-    (out_dir / "metadata.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
-    (out_dir / "metadata.txt").write_text(
-        f"TITLE\n{meta['title']}\n\nDESCRIPTION\n{meta['description']}\n\nPINNED COMMENT\n{meta['pinned_comment']}\n",
-        encoding="utf-8")
-    return {"ok": True, "id": p.id, "mp4": mp4, "thumb": thumb, "qc": q, "meta": meta, "secs": time.time() - t0}
 
 
 def cmd_make(args) -> int:
@@ -111,6 +33,19 @@ def cmd_make(args) -> int:
     except EngineError as e:
         print(f"Engine problem: {e}", file=sys.stderr)
         return 2
+    try:
+        rcfg = C.load_preset(args.preset) if args.preset else C.normalize(None)
+    except (FileNotFoundError, ValueError) as e:
+        print(f"Preset problem: {e}", file=sys.stderr)
+        eng.close()
+        return 2
+    if args.duration is not None:
+        rcfg["duration"] = args.duration
+    if args.lufs is not None:
+        rcfg["music"]["lufs"] = args.lufs
+    rcfg = C.normalize(rcfg)
+    if args.preset:
+        print(f"Using preset '{args.preset}' ({C.PRESETS_DIR})")
     used = source.load_ledger()
     made, tried, t_all = [], 0, time.time()
     try:
@@ -129,23 +64,16 @@ def cmd_make(args) -> int:
             if len(made) >= want or tried >= max(want * 25, 25):
                 break
             tried += 1
-            track = lib.pick()
-            res = build_one(p, eng, args, track)
-            if not res["ok"]:
-                print(f"  skip {p.id}: {res['reason']}")
+            prep = pipeline.prepare(p, eng, args.depth, args.threat_depth, not args.allow_non_unique)
+            if not prep["ok"]:
+                print(f"  skip {p.id}: {prep['reason']}")
                 continue
+            res = pipeline.build_one(prep, rcfg, ledger=not args.no_ledger)
             q = res["qc"]
             print(f"[{len(made) + 1}/{want}] {p.id}  {res['meta']['title']}\n"
                   f"   {res['mp4']}\n   QC {'PASS' if q['pass'] else 'FAIL'}: {q['duration_s']} s, "
                   f"{q['width']}x{q['height']}, {q['lufs']} LUFS, TP {q['true_peak_db']} dB   "
                   f"({res['secs']:.1f} s, text: {res['meta']['text_source']})")
-            if q["pass"]:
-                if track:
-                    lib.mark_used(track)
-                if not args.no_ledger:
-                    source.mark_used(p.id, {"video": str(res["mp4"].relative_to(ROOT)), "title": res["meta"]["title"],
-                                            "date": time.strftime("%Y-%m-%d %H:%M"),
-                                            "music": track.get("title") if track else None})
             made.append(res)
     finally:
         eng.close()
@@ -174,8 +102,9 @@ def main(argv=None) -> int:
     m.add_argument("--depth", type=int, default=20, help="Stockfish verification depth")
     m.add_argument("--threat-depth", type=int, default=14)
     m.add_argument("--allow-non-unique", action="store_true", help="accept puzzles whose first move is best but not the only one")
-    m.add_argument("--duration", type=float, default=15.0)
-    m.add_argument("--lufs", type=float, default=-14.0)
+    m.add_argument("--duration", type=float, help="seconds (default: from the preset, 15)")
+    m.add_argument("--lufs", type=float, help="loudness target (default: from the preset, -14)")
+    m.add_argument("--preset", help="look from presets/NAME.json (create and edit presets in the web studio: make studio)")
     m.add_argument("--fetch", action="store_true", help="if the music library is empty, download NCS tracks first")
     m.add_argument("--fetch-limit", type=int, default=5)
     m.add_argument("--no-ledger", action="store_true", help="do not record the puzzles as used (tests)")

@@ -98,7 +98,8 @@ def find_section(path: Path, dur: float = 15.0, offset: str | float | None = Non
     return round(float(best_t), 3)
 
 
-def render_clip(src: Path, start: float, dur: float, out_wav: Path, lufs: float = -14.0, fade: float = 1.2) -> dict:
+def render_clip(src: Path, start: float, dur: float, out_wav: Path, lufs: float = -14.0, fade: float = 1.2,
+                volume: float = 1.0) -> dict:
     """Two-pass EBU R128 loudnorm to the target, then a fade-out. 48 kHz stereo WAV."""
     base = ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src)]
     ln = f"loudnorm=I={lufs}:TP=-1.5:LRA=11"
@@ -107,5 +108,7 @@ def render_clip(src: Path, start: float, dur: float, out_wav: Path, lufs: float 
     ln2 = (f"{ln}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
            f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
     af = f"{ln2},afade=t=in:d=0.02,afade=t=out:st={max(0.0, dur - fade):.3f}:d={fade}"
+    if volume != 1.0:                       # studio volume slider: 0..1, applied after loudness normalisation
+        af += f",volume={volume:.3f}"
     run(base + ["-af", af, "-ar", "48000", "-ac", "2", str(out_wav)])
     return {"start": start, "duration": dur, "measured_input_lufs": float(m["input_i"])}

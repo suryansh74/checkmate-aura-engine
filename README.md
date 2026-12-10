@@ -104,6 +104,31 @@ What happens:
 About 4-7 s per video on one thread after the first run (the first run also builds the puzzle pool: ~20 s).
 Tests: `python -m unittest tests.test_puzzle -v` (under 2 s).
 
+## Web studio (Shorts, no terminal needed)
+```bash
+make studio                 # or: python -m modules.studio [--open]   ->  http://127.0.0.1:8765 (this computer only)
+```
+A local page with a **live preview** (drawn by the same renderer as the final MP4) and every look setting in one place:
+board colours (9 theme presets + colour pickers), coordinates, border, background solid/gradient and frame; **piece sets**
+(cburnett, merida, chessnut, fantasy, rhosgfx, california, staunty); arrows (colour, opacity, thickness, on/off per arrow, optional
+solution arrow); **move badges** (!!, !, ?, +, #, custom text) on any square; **captions** (hook 1/2, two info lines, call to action: text
+with variables, font, size, colour, vertical position, outline, shadow, show/hide); **music** (library with audio preview, start offset,
+volume, loudness target, fade, "Fetch more NCS tracks", upload your own file); duration; editable title / description / pinned comment;
+named **presets** (`presets/*.json`, "default" is the approved look); **Render MP4** with progress, in-page player and download
+(`outputs/shorts/puzzle/<id>/`, same files as the CLI); **Batch**: N random puzzles with the current look.
+Puzzle source: a random unused Lichess puzzle (rating / theme filters; the 300 MB database downloads once on the first click) or a pasted
+FEN + solution; both are checked with Stockfish 17.1 and the arrows are derived automatically.
+
+CLI with a look: `python -m modules.shorts.puzzle make --n 10 --preset classic_wood` (create presets in the studio).
+Add your own piece set: drop a folder with `wK.svg … bP.svg` (or .png) into `assets/pieces/<name>/` (SVG needs `cairosvg`);
+extra fonts: drop .ttf/.otf files into `assets/fonts/`; reload the page.
+Piece-set licenses are in each `assets/pieces/<set>/LICENSE.txt`. **california and staunty are CC BY-NC-SA (non-commercial)**: fine for tests, do not use them on a monetised channel
+(the studio shows a warning). cburnett/merida are GPLv2+, chessnut Apache-2.0, fantasy MIT, rhosgfx CC0. "alpha" is not bundled (free for personal non-commercial use only; add it yourself if you want it).
+Fonts: Poppins, Bebas Neue, Anton, Archivo Black (SIL OFL, see `assets/fonts/`).
+Code layout for the next styles: `modules/shorts/config.py` (shared render-config schema + presets), `modules/shorts/draw.py` (board, pieces, arrows, badges, captions),
+`modules/shorts/puzzle/pipeline.py` (style-3 steps), `modules/studio/` (FastAPI server + plain HTML/JS, no Node build). Style 2 and 1 add their own builder next to `puzzle/` and a section in the page.
+Tests: `python -m unittest tests.test_studio -v` (needs httpx for the server tests).
+
 ## Dataset
 Download the Kaggle dataset once and place the CSV in `data/`.
 
@@ -124,6 +149,7 @@ make stockfish              # once: Stockfish 17.1 into ./bin (setup.sh does thi
 make analyze PGN=game.pgn   # analyse one PGN locally, writes game.csv
 make test                   # regression tests (4 famous games, ~1 min)
 make analyzer-local         # is the local analyzer ready? (Stockfish version)
+make studio                 # web studio for Shorts: http://127.0.0.1:8765 (preview, looks, music, presets, render, batch)
 make puzzles N_PUZZLES=10   # style 3: 10 puzzle Shorts -> outputs/shorts/puzzle/
 make music-fetch            # optional: download NCS phonk tracks into music/
 make analyzer-up            # optional: old Docker WintrChess API (use with ANALYZER_MODE=api; make wintrchess first)

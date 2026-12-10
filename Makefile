@@ -21,7 +21,7 @@ K       ?= $(k)
 GAME    ?= $(game)
 COMPOSE := docker compose -f services/analyzer/docker-compose.yml
 
-.PHONY: help setup stockfish analyze analyzer-local test puzzles music-fetch wintrchess analyzer-up analyzer-down collect select ui test-top test-fetch test-analyze status push spike-render spike-render
+.PHONY: help setup stockfish analyze analyzer-local test studio puzzles music-fetch wintrchess analyzer-up analyzer-down collect select ui test-top test-fetch test-analyze status push spike-render spike-render
 
 help:
 	@echo Checkmate Aura Engine
@@ -35,6 +35,7 @@ help:
 	@echo   make analyze PGN=game.pgn - analyse one PGN locally, no Docker - brilliants, accuracy, CSV next to it
 	@echo   make analyzer-local - check the local analyzer - Stockfish version
 	@echo   make test - regression tests on 4 famous games, about 1 minute
+	@echo   make studio - web studio for Shorts at http://127.0.0.1:8765 - live preview, board/pieces/captions/music, presets, render, batch
 	@echo   make puzzles N_PUZZLES=10 - style 3 puzzle Shorts, finished MP4s in outputs/shorts/puzzle
 	@echo   make music-fetch - optional - download NCS phonk tracks into music/
 	@echo   make analyzer-up / analyzer-down - optional old Docker analyzer API on port 3001 - use with ANALYZER_MODE=api
@@ -64,6 +65,9 @@ analyzer-local:
 
 test:
 	$(PY) -m unittest tests.test_puzzle tests.test_regression -v
+
+studio:
+	$(PY) -m modules.studio
 
 puzzles:
 	$(PY) -m modules.shorts.puzzle make --n $(N_PUZZLES)

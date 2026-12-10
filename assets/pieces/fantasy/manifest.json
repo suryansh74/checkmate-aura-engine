@@ -1,0 +1,8 @@
+{
+ "name": "fantasy",
+ "author": "Maurizio Monge",
+ "license": "MIT",
+ "license_url": "https://github.com/maurimo/chess-art/blob/main/LICENSE",
+ "commercial_ok": true,
+ "source": "https://github.com/lichess-org/lila/tree/master/public/piece/fantasy"
+}
