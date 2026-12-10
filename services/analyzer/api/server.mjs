@@ -14,7 +14,7 @@ app.post("/analyze", async (req, res) => {
     const pgn = typeof req.body === "string" ? req.body : req.body?.pgn;
     if (!pgn || !pgn.trim()) return res.status(400).type("text/plain").send("Missing pgn");
 
-    const depth = Math.min(Math.max(Number(req.body?.depth ?? req.query.depth ?? 14), 6), 22);
+    const depth = Math.min(Math.max(Number(req.body?.depth ?? req.query.depth ?? process.env.DEFAULT_DEPTH ?? 14), 6), 22);
 
     if (running >= MAX_CONCURRENT) return res.status(429).type("text/plain").send("Analyzer busy, retry shortly");
     running++;

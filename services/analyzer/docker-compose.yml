@@ -1,23 +1,28 @@
+# Only analyzer-api starts by default (make analyzer-up). The WintrChess web app + MongoDB are optional:
+#   docker compose -f services/analyzer/docker-compose.yml --profile full up -d
+# All ports are bound to 127.0.0.1 (not reachable from other machines). Secrets come from the environment / .env.
 services:
   mongodb:
+    profiles: [full]
     image: mongo:7
     container_name: wintrchess-mongo
     restart: unless-stopped
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongo-data:/data/db
     environment:
       MONGO_INITDB_DATABASE: wintrchess
 
   wintrchess:
+    profiles: [full]
     build:
       context: .
       dockerfile: Dockerfile
     container_name: wintrchess-app
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       - mongodb
     environment:
@@ -25,8 +30,8 @@ services:
       PORT: 8080
       ORIGIN: http://localhost:8080
       DATABASE_URI: mongodb://mongodb:27017/wintrchess
-      AUTH_SECRET: local-dev-secret-change-me-1234567890
-      INTERNAL_PASSWORD: localadmin
+      AUTH_SECRET: ${AUTH_SECRET:-local-dev-secret-change-me-1234567890}
+      INTERNAL_PASSWORD: ${INTERNAL_PASSWORD:-localadmin}
       ANALYSIS_SESSION_ACTIONS: 1000
 
   analyzer-api:
@@ -36,10 +41,13 @@ services:
     container_name: analyzer-api
     restart: unless-stopped
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     environment:
       PORT: 3001
       MAX_CONCURRENT: 2
+      SF_THREADS: ${SF_THREADS:-1}
+      SF_HASH: ${SF_HASH:-256}
+      DEFAULT_DEPTH: ${DEFAULT_DEPTH:-14}
 
 volumes:
   mongo-data:
