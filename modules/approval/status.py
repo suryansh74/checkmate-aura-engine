@@ -13,7 +13,22 @@ SELECTED_DIR = Path(os.environ.get("SELECTED_DIR", "outputs/selected"))
 DATASET = Path(os.environ.get("DATASET", "data/brilliants_no_stalemates.csv"))
 
 
+ANALYZER_MODE = os.environ.get("ANALYZER_MODE", "local").strip().lower()
+
+
+def local_engine_status() -> tuple[bool, str]:
+    try:
+        from modules.analysis.engine import find_stockfish, probe_version
+        path = find_stockfish()
+        v = probe_version(path)
+        return v.startswith("Stockfish 17.1"), f"{v} ({path})"
+    except Exception as e:
+        return False, str(e)
+
+
 def analyzer_up() -> bool:
+    if ANALYZER_MODE != "api":
+        return local_engine_status()[0]
     try:
         with urllib.request.urlopen(ANALYZER_HEALTH, timeout=3) as r:
             return r.status == 200
@@ -23,12 +38,20 @@ def analyzer_up() -> bool:
 
 def main() -> int:
     if "--health" in sys.argv:
+        if ANALYZER_MODE != "api":
+            ok, info = local_engine_status()
+            print(f"Local analyzer {'is READY' if ok else 'is NOT ready'}: {info}" + ("" if ok else "  -> run: make stockfish"))
+            return 0 if ok else 1
         up = analyzer_up()
         print(f"Analyzer API {'is UP' if up else 'is DOWN'} ({ANALYZER_HEALTH})" + ("" if up else "  -> run: make analyzer-up"))
         return 0 if up else 1
 
     print(f"Dataset:         {'found' if DATASET.exists() else 'MISSING'}  {DATASET}")
-    print(f"Analyzer API:    {'UP' if analyzer_up() else 'DOWN  (make analyzer-up)'}")
+    if ANALYZER_MODE != "api":
+        ok, info = local_engine_status()
+        print(f"Analyzer:        local, {'READY' if ok else 'NOT READY  (make stockfish)'}  {info}")
+    else:
+        print(f"Analyzer API:    {'UP' if analyzer_up() else 'DOWN  (make analyzer-up)'}")
 
     with store.locked():
         rows = store.load()

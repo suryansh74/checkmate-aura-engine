@@ -11,19 +11,17 @@ import json
 import time
 from pathlib import Path
 import pandas as pd
-import requests
 
-ANALYZER_URL = "http://localhost:3001/analyze"
+# analysis goes through full_dataset_stats.analyze_pgn_csv: local Stockfish by default, API if ANALYZER_MODE=api
 OUTPUT_DIR = Path("outputs/approval")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 def analyze_game(pgn: str, game_id: str) -> dict | None:
     try:
-        resp = requests.post(ANALYZER_URL, json={"pgn": pgn}, timeout=600)
-        resp.raise_for_status()
-        # API returns CSV — use pandas so quoted fields (FEN) are handled correctly
+        from modules.approval.full_dataset_stats import analyze_pgn_csv
+        # CSV text - use pandas so quoted fields (FEN) are handled correctly
         from io import StringIO
-        df = pd.read_csv(StringIO(resp.text))
+        df = pd.read_csv(StringIO(analyze_pgn_csv(pgn)))
         if df.empty:
             return None
         

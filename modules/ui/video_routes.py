@@ -83,7 +83,7 @@ def scene_page():
 @router.get("/api/video/options")
 def options():
     reg = registry.load()
-    return {"registry": reg, "sources": registry.SOURCES, "llm_available": bool(os.environ.get("GROQ_API_KEY")),
+    return {"registry": reg, "sources": registry.SOURCES, "llm_available": hooks.llm_enabled(),
             "llm_model": os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b"), "render_problem": render_browser.available()}
 
 
