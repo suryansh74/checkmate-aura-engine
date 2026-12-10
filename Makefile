@@ -20,7 +20,7 @@ K       ?= $(k)
 GAME    ?= $(game)
 COMPOSE := docker compose -f services/analyzer/docker-compose.yml
 
-.PHONY: help setup wintrchess analyzer-up analyzer-down collect select ui test-top test-fetch test-analyze status push spike-render spike-render
+.PHONY: help setup stockfish analyze analyzer-local test wintrchess analyzer-up analyzer-down collect select ui test-top test-fetch test-analyze status push spike-render spike-render
 
 help:
 	@echo Checkmate Aura Engine
@@ -30,7 +30,11 @@ help:
 	@echo   make test-top K=10 - test - show which games would be selected, ids only
 	@echo   make test-fetch GAME=id - test - fetch one game from Lichess and show it
 	@echo   make test-analyze GAME=id - test - fetch and analyse one game, print the per-move CSV
-	@echo   make analyzer-up / analyzer-down - start or stop the analyzer API on port 3001
+	@echo   make stockfish - once - download Stockfish 17.1 into ./bin, SHA-256 checked
+	@echo   make analyze PGN=game.pgn - analyse one PGN locally, no Docker - brilliants, accuracy, CSV next to it
+	@echo   make analyzer-local - check the local analyzer - Stockfish version
+	@echo   make test - regression tests on 4 famous games, about 1 minute
+	@echo   make analyzer-up / analyzer-down - optional old Docker analyzer API on port 3001 - use with ANALYZER_MODE=api
 	@echo   make wintrchess - once - download the WintrChess source the analyzer needs
 	@echo   make status - what is done
 	@echo   make push m=message - commit everything, pull --rebase, push
@@ -42,6 +46,21 @@ ifeq ($(OS),Windows_NT)
 else
 	bash setup.sh
 endif
+
+stockfish:
+	$(PY) scripts/get_stockfish.py
+
+analyze:
+ifeq ($(strip $(PGN)),)
+	$(error Usage: make analyze PGN=game.pgn)
+endif
+	$(PY) -m modules.analysis analyze $(PGN) --csv $(basename $(PGN)).csv
+
+analyzer-local:
+	$(PY) -m modules.approval.status --health
+
+test:
+	$(PY) -m unittest tests.test_regression -v
 
 wintrchess:
 	$(PY) scripts/setup_wintrchess.py
