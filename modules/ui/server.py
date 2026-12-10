@@ -106,6 +106,8 @@ def _candidate_json(r: dict) -> dict:
             "white_brilliants": r.get("white_brilliants"), "black_brilliants": r.get("black_brilliants"),
             "highest_brilliant_score": r.get("highest_brilliant_score"),
             "overall_accuracy": r.get("overall_accuracy"), "total_moves": r.get("total_moves"),
+            **{k: r.get(k) for k in ("short_score", "winner_brilliants", "best_sac_piece", "sac_material", "only_move_count",
+                                     "ends_in_mate", "termination", "comeback", "rating_diff", "brilliant_phase")},
             "decision": d.get("status", "pending")}
 
 

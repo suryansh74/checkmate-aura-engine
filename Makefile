@@ -20,12 +20,14 @@ K       ?= $(k)
 GAME    ?= $(game)
 COMPOSE := docker compose -f services/analyzer/docker-compose.yml
 
-.PHONY: help setup stockfish analyze analyzer-local test wintrchess analyzer-up analyzer-down collect select ui test-top test-fetch test-analyze status push spike-render spike-render
+.PHONY: help setup stockfish analyze analyzer-local test wintrchess analyzer-up analyzer-down collect select backfill rescore ui test-top test-fetch test-analyze status push spike-render spike-render
 
 help:
 	@echo Checkmate Aura Engine
 	@echo   make collect N=500 - PART 1 - analyse the next N dataset games and append them to the stats CSV
 	@echo   make select K=10 - PART 2 - best K unused games from the whole CSV, fetched and analysed move by move
+	@echo   make backfill N=2000 - fill the new game-level columns - short_score, sacrifices and more - of rows collected earlier
+	@echo   make rescore - recompute short_score from the stored columns, no engine - after changing AURA_SHORT_WEIGHTS
 	@echo   make ui - game browser in your browser at http://localhost:8000 - pick a style, press Go, review the best game
 	@echo   make test-top K=10 - test - show which games would be selected, ids only
 	@echo   make test-fetch GAME=id - test - fetch one game from Lichess and show it
@@ -60,7 +62,7 @@ analyzer-local:
 	$(PY) -m modules.approval.status --health
 
 test:
-	$(PY) -m unittest tests.test_regression -v
+	$(PY) -m unittest tests.test_game_stats tests.test_regression -v
 
 wintrchess:
 	$(PY) scripts/setup_wintrchess.py
@@ -75,11 +77,17 @@ analyzer-down:
 collect:
 	$(PY) -m modules.approval.full_dataset_stats $(DATASET) --max-games $(N)
 
+backfill:
+	$(PY) -m modules.approval.full_dataset_stats $(DATASET) --backfill --max-games $(N)
+
+rescore:
+	$(PY) -m modules.approval.rescore
+
 select:
 ifeq ($(strip $(K)),)
 	$(error Usage: make select K=10)
 endif
-	$(PY) -m modules.approval.select_top_games $(K)
+	$(PY) -m modules.approval.select_top_games $(K) $(if $(RANKING),--ranking $(RANKING),)
 
 ui:
 	$(PY) -m modules.ui.server

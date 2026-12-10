@@ -10,12 +10,14 @@ Dataset row -> fetch game -> Analyzer API -> **one summary row** appended to
 `outputs/approval/full_game_stats.csv` -> the game is thrown away. Stop any time and run it again:
 it continues where it stopped. Needs the analyzer: `make analyzer-up`.
 
+Rows collected before the game-level columns existed: `make backfill N=2000` fills them (see the main README).
+
 ## Part 2 - best games, move by move
 
     make select K=10
 
 Takes the best K games of the **whole** persistent CSV that are not accepted/rejected yet
-(most brilliants, then highest brilliant score, then accuracy), fetches each complete game, analyses
+(highest short_score, then most brilliants, then highest brilliant score, then accuracy; `RANKING=legacy` = old order), fetches each complete game, analyses
 it and saves `outputs/selected/<game_id>.pgn` + `<game_id>.csv` (every move with its type).
 Running it again without finishing the games returns the same games; once a game is accepted
 (written by the future story step through `decisions.mark_accepted`) it is skipped for good.

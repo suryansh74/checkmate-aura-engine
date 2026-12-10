@@ -21,13 +21,14 @@ import chess.pgn
 from modules.analysis import accuracy as acc
 from modules.analysis import overrides as ovr
 from modules.analysis import sacrifice
+from modules.analysis import game_stats
 from modules.analysis.config import AnalysisConfig
 from modules.analysis.engine import Engine, Line
 
 CSV_COLUMNS = ["ply", "move_number", "side", "san", "uci", "classification", "wintrchess_label", "eval",
                "best_move", "move_accuracy", "opening", "fen", "white_accuracy", "black_accuracy",
                "overall_accuracy", "aura_brilliant", "sac_kind", "sac_drop", "only_move", "win_loss",
-               "verify_depth", "engine_version"]
+               "verify_depth", "engine_version", "scan_depth"]
 
 
 def _played_cp(after: chess.Board, lines_after: list[Line]) -> int:
@@ -100,6 +101,7 @@ def analyze_game(game: chess.pgn.Game, cfg: AnalysisConfig | None = None, engine
                 "move_accuracy": round(acc.move_accuracy(loss), 1), "opening": "", "fen": after.fen(),
                 "aura_brilliant": False, "sac_kind": sac["kind"] if sac else "", "sac_drop": sac["drop"] if sac else "",
                 "only_move": False, "win_loss": round(loss, 2), "verify_depth": "", "engine_version": eng.version,
+                "scan_depth": cfg.scan_depth,
                 # "best" also needs a small loss: a shallow top move that the next search refutes is labelled by its loss
                 "_best_is_played": bool(best and best.uci == move.uci()) and loss < 2,
                 "_only_scan": bool(best and second and best.uci == move.uci()
@@ -177,11 +179,13 @@ def analyze_game(game: chess.pgn.Game, cfg: AnalysisConfig | None = None, engine
         for r in rows:
             for k in [k for k in r if k.startswith("_")]:
                 r.pop(k)
+        summary = game_stats.summarize(rows, dict(game.headers), engine_version=eng.version,
+                                       scan_depth=cfg.scan_depth, verify_depth=cfg.verify_depth)
         return {
             "engine": eng.version, "threads": eng.threads, "hash_mb": eng.hash_mb, "config": cfg.public(),
             "headers": dict(game.headers), "result": result,
             "accuracy": {"white": w, "black": bl, "overall": overall},
-            "brilliants": brilliants, "candidates_verified": verify, "moves": rows,
+            "brilliants": brilliants, "summary": summary, "candidates_verified": verify, "moves": rows,
             "timing_s": {"scan": round(t_scan, 2), "verify": round(t_verify, 2), "total": round(time.time() - t0, 2)},
             "engine_searches": eng.searches - s0,
         }
