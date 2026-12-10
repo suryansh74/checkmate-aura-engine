@@ -16,6 +16,8 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from modules.analysis.game_stats import NEW_FIELDS as GAME_FIELDS
+
 if sys.platform == "win32":
     import msvcrt
 else:
@@ -30,6 +32,8 @@ FIELDS = [
     "highest_brilliant_score", "avg_brilliant_score",
     "total_moves", "white_accuracy", "black_accuracy", "overall_accuracy",
 ]
+# game-level fields added later (modules/analysis/game_stats.py). Old CSVs without them still load (missing = "").
+FIELDS += GAME_FIELDS
 ANALYSIS_OK, ANALYSIS_FAILED = "ok", "failed"
 
 
@@ -110,9 +114,48 @@ def save(rows: list[dict]) -> None:
         raise
 
 
+def _header_on_disk() -> list[str]:
+    with open(STATS_PATH, newline="", encoding="utf-8") as f:
+        return next(csv.reader(f), [])
+
+
+def _upgrade_header_unlocked() -> bool:
+    """If the CSV on disk has an older/different header, rewrite it with the current FIELDS (old values kept,
+    new columns empty). The original is kept once as .bak. Call with the lock held. True if it rewrote the file."""
+    if not STATS_PATH.exists() or STATS_PATH.stat().st_size == 0 or _header_on_disk() == FIELDS:
+        return False
+    bak = STATS_PATH.with_name(STATS_PATH.name + ".bak")
+    if not bak.exists():
+        shutil.copy2(STATS_PATH, bak)
+    save(load())
+    return True
+
+
+def ensure_header() -> bool:
+    with locked():
+        return _upgrade_header_unlocked()
+
+
+def update_row(game_id: str, values: dict) -> bool:
+    """Set columns on the row of one game (atomic rewrite). False if the game is not in the CSV."""
+    with locked():
+        rows = load()
+        hit = False
+        for r in rows:
+            if r.get("game_id") == game_id:
+                r.update(values)
+                hit = True
+        if hit:
+            if STATS_PATH.exists() and _header_on_disk() != FIELDS:
+                _upgrade_header_unlocked()
+            save(rows)
+        return hit
+
+
 def append_row(row: dict) -> None:
     """Append one finished game and flush it to disk immediately."""
     with locked():
+        _upgrade_header_unlocked()   # an older header would misalign the appended columns
         new_file = not STATS_PATH.exists() or STATS_PATH.stat().st_size == 0
         with open(STATS_PATH, "a", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")

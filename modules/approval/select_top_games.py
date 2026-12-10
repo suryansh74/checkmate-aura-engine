@@ -4,8 +4,9 @@ PART 2 - take the best games of the WHOLE persistent CSV and analyse them move b
     make select K=10          (= python -m modules.approval.select_top_games 10)
 
   1. Reads outputs/approval/full_game_stats.csv, drops games already accepted/rejected
-     (outputs/selected/decisions.csv) and ranks the rest: most brilliants, then highest
-     brilliant score, then best overall accuracy.
+     (outputs/selected/decisions.csv) and ranks the rest: highest short_score first, then most brilliants,
+     then highest brilliant score, then best overall accuracy. (--ranking legacy / AURA_RANK=legacy: only the old
+     criteria; rows without a short_score rank last until 'make backfill'.)
   2. For the top K: fetches the complete game from Lichess, runs the Analyzer (every move gets a
      type: book, brilliant, great, best, ... blunder) and saves
         outputs/selected/<game_id>.pgn
@@ -33,20 +34,34 @@ INDEX_FIELDS = ["game_id", "id", "rank", "total_brilliants", "highest_brilliant_
                 "overall_accuracy", "pgn_file", "analysis_file", "selected_at"]
 
 
-def priority(r: dict):
-    """Best first: most brilliants, then highest brilliant score, then accuracy, then dataset order."""
+RANKING = os.environ.get("AURA_RANK", "score").strip().lower()      # "score" (default) or "legacy"
+
+
+def legacy_priority(r: dict):
+    """Old ranking: most brilliants, then highest brilliant score, then accuracy, then dataset order."""
     return (-store.num(r.get("total_brilliants")), -store.num(r.get("highest_brilliant_score")),
             -store.num(r.get("overall_accuracy")), store.num(r.get("id")))
 
 
-def ranked_candidates() -> tuple[list[dict], int, int]:
+def priority(r: dict, mode: str | None = None):
+    """Best first. Default: highest short_score, ties broken by the legacy criteria. Rows that have no short_score
+    yet (analysed before the game-level fields existed; run 'make backfill') come after all scored rows, legacy order.
+    mode="legacy" or AURA_RANK=legacy / '--ranking legacy' gives the old ranking only."""
+    if (mode or RANKING) == "legacy":
+        return legacy_priority(r)
+    if r.get("short_score") in (None, ""):
+        return (1, 0.0) + legacy_priority(r)
+    return (0, -store.num(r.get("short_score"))) + legacy_priority(r)
+
+
+def ranked_candidates(mode: str | None = None) -> tuple[list[dict], int, int]:
     """(ranked games still available, total analysed games, how many are excluded as decided)."""
     with store.locked():
         rows = store.load()
     ok = [r for r in rows if r.get("analysis_status") == store.ANALYSIS_OK]
     done = decisions.decided_ids()
     available = [r for r in ok if r["game_id"] not in done]
-    return sorted(available, key=priority), len(ok), len(ok) - len(available)
+    return sorted(available, key=lambda r: priority(r, mode)), len(ok), len(ok) - len(available)
 
 
 def _paths(game_id: str) -> tuple[Path, Path]:
@@ -100,8 +115,12 @@ def process_game(r: dict, rank: int) -> str:
     return state
 
 
-def run(top_k: int) -> int:
-    ranked, total, excluded = ranked_candidates()
+def run(top_k: int, mode: str | None = None) -> int:
+    ranked, total, excluded = ranked_candidates(mode)
+    unscored = sum(1 for r in ranked if r.get("short_score") in (None, ""))
+    if unscored and (mode or RANKING) != "legacy":
+        print(f"Note: {unscored} of {len(ranked)} available games have no short_score yet (they rank last). "
+              f"Run 'make backfill N=2000' to fill the new columns.")
     print(f"{total} analysed games in the CSV, {excluded} already accepted/rejected, {len(ranked)} available "
           f"-> picking the top {top_k}")
     if not ranked:
@@ -114,7 +133,7 @@ def run(top_k: int) -> int:
             if len(picked) >= top_k:
                 break
             gid = r["game_id"]
-            print(f"#{len(picked) + 1} {gid}  brilliants={r.get('total_brilliants')} "
+            print(f"#{len(picked) + 1} {gid}  short_score={r.get('short_score') or '-'} brilliants={r.get('total_brilliants')} "
                   f"score={r.get('highest_brilliant_score')} accuracy={r.get('overall_accuracy')}", flush=True)
             try:
                 state = process_game(r, len(picked) + 1)
@@ -140,4 +159,7 @@ def run(top_k: int) -> int:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Best K not-yet-used games of the persistent CSV, fetched and analysed.")
     ap.add_argument("top_k", type=int, help="how many games to select")
-    raise SystemExit(run(ap.parse_args().top_k))
+    ap.add_argument("--ranking", choices=["score", "legacy"], help="score (default): by short_score; legacy: old ranking "
+                    "(also AURA_RANK=legacy)")
+    args = ap.parse_args()
+    raise SystemExit(run(args.top_k, args.ranking))

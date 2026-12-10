@@ -62,7 +62,56 @@ Settings (env vars or CLI flags; see `.env.example`):
 
 Tests (about 1 minute, Stockfish 17.1 needed): `make test` or `python -m unittest tests.test_regression -v`.
 They check the Immortal (22.Qf6+), Evergreen (20.Rxe7+, 21.Qxd7+), Lasker-Bauer (15.Bxh7+, 17.Bxg7, and that
-38.Qxd3 is not brilliant) and Reti-Tartakower (9.Qd8+, sane accuracy).
+38.Qxd3 is not brilliant) and Reti-Tartakower (9.Qd8+, sane accuracy), plus the game-level fields of each game (for example
+the Immortal ends in mate with a queen sacrifice). tests/test_game_stats.py covers short_score, the CSV header upgrade and the
+ranking without an engine.
+
+### Game-level fields and short_score (full_game_stats.csv)
+Every analysed game is one row of `outputs/approval/full_game_stats.csv`. Besides the old columns (brilliant counts and scores,
+accuracy, total_moves) each row now has the fields below. They are all computed from the per-move analysis that already runs
+(no extra engine search; code in `modules/analysis/game_stats.py`). "ply" = half-move (1.e4 is ply 1, 1...e5 is ply 2).
+Fields that need a winner are empty for draws / unfinished games.
+
+| Field | Meaning |
+|---|---|
+| `winner_brilliants`, `loser_brilliants` | brilliant moves played by the side that won / lost (a loser brilliant makes a weak story) |
+| `best_sac_piece` | piece of the biggest sacrifice: Q, R, B, N, P or exchange (rook for a minor piece). A "sacrifice" is a brilliant move, i.e. an engine-confirmed sound sac: trades and mop-up sacs (38.Qxd3 in Lasker-Bauer) do not count |
+| `sac_material` | the largest net material given up by one sacrifice (pawn 1, minor piece 3, rook 5, queen 9) |
+| `sac_count` | number of such sacrifices |
+| `only_move_count` | the winner's moves that were the only good move (verified only move, or classified "great") |
+| `ends_in_mate` | the last move is checkmate |
+| `termination` | mate, resign, time, abandoned, stalemate, draw or unknown. Lichess calls every ending that is not mate or the clock "Normal", so a decisive game that was neither is shown as resign |
+| `first_brilliant_ply`, `last_brilliant_ply` | where the action is (helps plan the cut) |
+| `plies_brilliant_to_end` | plies from the last brilliant move to the end of the game: small = quick payoff |
+| `max_eval_swing` | biggest single-move change of White's win percentage (0-100) |
+| `comeback` | the winner's lowest win% was below 35 |
+| `winner_min_winpct` | the winner's lowest win% during the game |
+| `decided_by_blunder` | the biggest swing (at least 20 points) was the loser's mistake or blunder |
+| `brilliant_phase` | phase of the first brilliant: opening (ply 20 or earlier), endgame (non-pawn material of both sides 26 or less), otherwise middlegame |
+| `loser_blunders`, `loser_mistakes` | the loser's moves classified blunder / mistake |
+| `white`, `black`, `white_elo`, `black_elo`, `rating_diff`, `event`, `date`, `eco`, `opening`, `time_control`, `result` | from the PGN headers; `rating_diff` = winner Elo minus loser Elo (negative: the underdog won) |
+| `engine_version`, `scan_depth`, `verify_depth`, `analyzed_at` | which analyzer made the row, so old-logic rows can be told apart |
+| `short_score` | 0-100, how edit-worthy the game is as a Short (below) |
+
+**short_score** = rewards minus penalties, clamped to 0..100. All weights are in `DEFAULT_WEIGHTS` in `modules/analysis/short_score.py`.
+- Rewards: winner brilliants 15 each (max 2 counted) + best sacrifice (Q 16, R 12, exchange 8, B or N 6, pawn 3) + only moves 4 each
+  (max 3) + mate finish 12 + quick payoff up to 10 (full at 6 plies or fewer after the last brilliant, 0 at 40 or more) + comeback 8 +
+  underdog win up to 8 (full when the winner was 200 Elo lower rated).
+- Penalties: decided by a loser blunder 15 (only 40% of that, 6, when the winner also has a brilliant) + loser blunders 2 each (max 3) +
+  very long game 0.25 per ply beyond 110 plies (max 15).
+
+The practical maximum is 96. Change the weights without editing code, for example
+`AURA_SHORT_WEIGHTS='{"sac_Q": 20, "mate_finish": 5}' make rescore` (JSON text or a path to a JSON file). `make rescore`
+recomputes short_score from the stored columns, no engine needed.
+
+`make select K=10` now ranks by short_score first, with the old criteria (most brilliants, highest brilliant score, accuracy) as
+tie-breakers. Old ranking: `make select K=10 RANKING=legacy` or `AURA_RANK=legacy`. The game browser (`make ui`) shows short score,
+the winner's brilliants, best sacrifice, only moves, ends in mate and comeback.
+
+**Old rows:** `make collect` skips games that are already in the CSV, so rows collected before this change have empty new columns.
+They still load and rank after the scored rows. Fill them once with **`make backfill N=2000`**: it re-fetches those games and
+re-analyses them (the eval cache makes that quick) and keeps ids and dataset scores. Run it again until it says no rows are left.
+New collects fill every column from the start. An older CSV header is upgraded automatically (the original is kept as `.bak`).
 
 ### Optional: LLM hook ideas
 The only LLM code is the "More ideas" button on the video page (Groq). It is **off** unless `.env` has both
@@ -140,14 +189,16 @@ python -m modules.game_selector.selector
 ## Commands (Makefile)
 ```bash
 make collect N=500          # PART 1: analyse the next 500 dataset games into outputs/approval/full_game_stats.csv
-make select K=10            # PART 2: best 10 unused games, fetched + analysed move by move -> outputs/selected/
+make select K=10            # PART 2: best 10 unused games (by short_score), fetched + analysed move by move -> outputs/selected/
+make backfill N=2000        # fill the game-level columns (short_score, sacrifices, ...) of rows collected earlier
+make rescore                # recompute short_score from the stored columns (after changing AURA_SHORT_WEIGHTS)
 make ui                     # game browser (http://localhost:8000): pick a style, Go, review the game, then "Use for video" to pick moment / hook / look / music, preview live, render MP4
 make test-top K=10          # test: which games would be selected (ids only)
 make test-fetch GAME=id     # test: fetch one game
 make test-analyze GAME=id   # test: fetch + analyse one game, prints the per-move CSV
 make stockfish              # once: Stockfish 17.1 into ./bin (setup.sh does this too)
 make analyze PGN=game.pgn   # analyse one PGN locally, writes game.csv
-make test                   # regression tests (4 famous games, ~1 min)
+make test                   # unit tests + regression tests (4 famous games, ~1 min)
 make analyzer-local         # is the local analyzer ready? (Stockfish version)
 make studio                 # web studio for Shorts: http://127.0.0.1:8765 (preview, looks, music, presets, render, batch)
 make puzzles N_PUZZLES=10   # style 3: 10 puzzle Shorts -> outputs/shorts/puzzle/
