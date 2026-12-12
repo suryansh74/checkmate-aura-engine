@@ -20,7 +20,7 @@ K       ?= $(k)
 GAME    ?= $(game)
 COMPOSE := docker compose -f services/analyzer/docker-compose.yml
 
-.PHONY: help setup wintrchess analyzer-up analyzer-down collect select ui test-top test-fetch test-analyze status push spike-render spike-render
+.PHONY: help setup wintrchess analyzer-up analyzer-down collect select ui test-top test-fetch test-analyze status push spike-render test spike-render test
 
 help:
 	@echo Checkmate Aura Engine
@@ -32,6 +32,7 @@ help:
 	@echo   make test-analyze GAME=id - test - fetch and analyse one game, print the per-move CSV
 	@echo   make analyzer-up / analyzer-down - start or stop the analyzer API on port 3001
 	@echo   make wintrchess - once - download the WintrChess source the analyzer needs
+	@echo   make test - automated tests
 	@echo   make status - what is done
 	@echo   make push m=message - commit everything, pull --rebase, push
 	@echo Test commands print only and store nothing.
@@ -88,6 +89,9 @@ spike-render:
 
 status:
 	$(PY) -m modules.approval.status
+
+test:
+	$(PY) -m pytest -q
 
 push:
 	git add -A

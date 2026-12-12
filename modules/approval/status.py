@@ -1,6 +1,5 @@
 """make status - where everything stands.   python -m modules.approval.status [--health]"""
 
-import json
 import os
 import sys
 import urllib.request

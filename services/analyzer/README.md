@@ -1,23 +1,14 @@
-# Analyzer Service (Full Docker)
+# Analyzer service
 
-## One-time setup
+Two things live here:
+
+* **`api/`** - the analyzer API used by the pipeline (WintrChess's classifier + local Stockfish). Start it with `make analyzer-up`
+  (port 3001, reachable from this machine only). Needs the WintrChess source: run `make wintrchess` once.
+* **the full WintrChess website** (optional, http://localhost:8080 plus MongoDB) - `docker compose up --build` in this folder.
+
 ```bash
-cd services/analyzer
-# Make sure the full source is present
-rm -rf wintrchess
-git clone --depth 1 https://github.com/WintrCat/wintrchess.git wintrchess
+make wintrchess        # once, from the repo root (never use `rm -rf wintrchess`: it deletes the tracked Dockerfile.local)
+make analyzer-up       # analyzer API only
+make analyzer-down     # stops everything started from this compose file
 ```
-
-## Start
-```bash
-docker compose up --build
-```
-
-Open http://localhost:8080
-
-## Stop
-```bash
-docker compose down
-```
-
-First build takes several minutes. MongoDB data persists in a volume.
+All ports are published on 127.0.0.1 only: the API and MongoDB have no authentication.

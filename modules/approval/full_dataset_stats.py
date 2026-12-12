@@ -47,12 +47,22 @@ class GameFailed(Exception):
     """Permanent problem with this game (404, invalid PGN)."""
 
 
-def _request(method: str, url: str, *, retries: int = 5, **kwargs) -> requests.Response:
+def _request(method: str, url: str, *, retries: int = 5, fail_on_500: bool = False, **kwargs) -> requests.Response:
+    """
+    HTTP with retries. 429 / 5xx are waited out (transient) - except `fail_on_500`: the analyzer answers 500 when it
+    cannot analyse THIS game (e.g. the engine crashed on it), and retrying forever would block the whole run on one
+    "poison" game, so a second 500 becomes a permanent GameFailed for that game.
+    """
     for attempt in range(retries):
         try:
             resp = requests.request(method, url, **kwargs)
         except (requests.ConnectionError, requests.Timeout) as e:
             raise TransientError(f"{url} unreachable: {e}")
+        if resp.status_code == 500 and fail_on_500:
+            if attempt >= 1:
+                raise GameFailed(f"analyzer error 500: {resp.text[:120]!r}")
+            time.sleep(2)
+            continue
         if resp.status_code == 429 or resp.status_code >= 500:
             wait = float(resp.headers.get("Retry-After", 60 if "lichess" in url else 5 * (attempt + 1)))
             print(f"  {resp.status_code} from {url.split('/')[2]}, waiting {wait:.0f}s ({attempt + 1}/{retries})")
@@ -71,7 +81,7 @@ def fetch_pgn(game_id: str) -> str:
 
 def analyze_pgn_csv(pgn: str) -> str:
     """Analyzer API: PGN in, per-move CSV text out."""
-    return _request("POST", ANALYZER_URL, json={"pgn": pgn}, timeout=600).text
+    return _request("POST", ANALYZER_URL, json={"pgn": pgn}, timeout=600, fail_on_500=True).text
 
 
 def analyze_pgn(pgn: str) -> pd.DataFrame:

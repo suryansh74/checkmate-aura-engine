@@ -55,6 +55,8 @@ function engineLinesFor(fen, infos) {
 
 export async function analyzePgn(pgn, { depth = 14, onProgress } = {}) {
     const { history, startFen } = parsePgn(pgn);
+    const maxPlies = Number(process.env.MAX_PLIES || 600);
+    if (history.length > maxPlies) throw new Error(`PGN too long: ${history.length} plies (limit ${maxPlies})`);
 
     // Build mainline state tree
     const root = {

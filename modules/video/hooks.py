@@ -90,7 +90,7 @@ def climax_facts(rows: list[dict], headers: dict, ply: int) -> dict:
 
 def options(facts: dict) -> list[dict]:
     """Hook candidates, best-evidence first. Each says which verified facts it uses."""
-    who, piece = facts["who"], facts["piece"]
+    who = facts["who"]
     sac, mate, elo, opening = facts["sacrifice"], facts["mate_in"], facts["elo"], facts["opening"]
     out = []
 

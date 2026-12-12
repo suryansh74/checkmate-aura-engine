@@ -2,11 +2,22 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
+const WAIT_MS = Number(process.env.ENGINE_TIMEOUT_MS || 90000);   // longest we wait for one engine answer
+
 export class StockfishEngine {
-    constructor({ path = process.env.STOCKFISH_PATH || "stockfish", threads = 2, hash = 128 } = {}) {
+    // Threads=1 on purpose: a multi-threaded search is not repeatable, so the same game could get different move types on
+    // every run. Raise ENGINE_THREADS only if speed matters more than reproducible labels.
+    constructor({ path = process.env.STOCKFISH_PATH || "stockfish", threads = Number(process.env.ENGINE_THREADS || 1), hash = 128 } = {}) {
         this.proc = spawn(path, [], { stdio: ["pipe", "pipe", "inherit"] });
         this.rl = createInterface({ input: this.proc.stdout });
         this.waiters = [];
+        this.exited = false;
+        this.proc.stdin.on("error", () => {});                  // writing to a dead engine must not crash the API
+        this.proc.on("exit", (code, sig) => {
+            this.exited = true;
+            const err = new Error(`stockfish exited unexpectedly (${sig || code})`);
+            this.waiters.splice(0).forEach(w => w(null, err));
+        });
         this.rl.on("line", line => {
             for (const w of [...this.waiters]) if (w(line)) this.waiters.splice(this.waiters.indexOf(w), 1);
         });
@@ -21,21 +32,29 @@ export class StockfishEngine {
     waitFor(predicate) {
         return new Promise((resolve, reject) => {
             if (this.spawnError) return reject(this.spawnError);
-            this.waiters.push((line, err) => {
-                if (err) { reject(err); return true; }
-                if (predicate(line)) { resolve(line); return true; }
+            if (this.exited) return reject(new Error("stockfish is not running"));
+            const timer = setTimeout(() => {
+                const i = this.waiters.indexOf(waiter);
+                if (i >= 0) this.waiters.splice(i, 1);
+                this.proc.kill();
+                reject(new Error(`stockfish did not answer within ${WAIT_MS} ms`));
+            }, WAIT_MS);
+            const waiter = (line, err) => {
+                if (err) { clearTimeout(timer); reject(err); return true; }
+                if (predicate(line)) { clearTimeout(timer); resolve(line); return true; }
                 return false;
-            });
+            };
+            this.waiters.push(waiter);
         });
     }
 
-    async ready() { this.send("isready"); await this.waitFor(l => l === "readyok"); }
+    async ready() { this.send("ucinewgame"); this.send("isready"); await this.waitFor(l => l === "readyok"); }
 
     /** Analyse a FEN; returns [{multipv, depth, type, value (side-to-move POV), pv: uci[]}] */
     async analyse(fen, depth) {
         const best = new Map();
         const collect = line => {
-            if (!line.startsWith("info") || !line.includes(" pv ")) return false;
+            if (!line || !line.startsWith("info") || !line.includes(" pv ")) return false;
             const m = line.match(/depth (\d+).* multipv (\d+) score (cp|mate) (-?\d+).* pv (.+)$/);
             if (!m) return false;
             best.set(Number(m[2]), {
@@ -48,8 +67,12 @@ export class StockfishEngine {
         this.waiters.push(collect);
         this.send(`position fen ${fen}`);
         this.send(`go depth ${depth}`);
-        await this.waitFor(l => l.startsWith("bestmove"));
-        this.waiters.splice(this.waiters.indexOf(collect), 1);
+        try {
+            await this.waitFor(l => l.startsWith("bestmove"));
+        } finally {
+            const i = this.waiters.indexOf(collect);
+            if (i >= 0) this.waiters.splice(i, 1);
+        }
         return [...best.values()].sort((a, b) => a.multipv - b.multipv);
     }
 
