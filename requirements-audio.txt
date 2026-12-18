@@ -1,3 +1,0 @@
-# Optional. Only for `python -m modules.pipeline.run beats path/to/track.wav`.
-# The Shorts pipeline uses bpm / first_beat / drop from assets/registry.json and does not import this.
-librosa>=0.10.0

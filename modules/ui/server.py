@@ -17,7 +17,6 @@ import chess
 import chess.pgn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from modules.approval import decisions
@@ -31,9 +30,6 @@ STATIC = Path(__file__).parent / "static"
 _hooks.load_dotenv()                          # GROQ_API_KEY etc. from .env (git-ignored)
 app = FastAPI(title="Checkmate Aura - game browser")
 app.include_router(video_routes.router)
-_assets = Path("assets")
-if _assets.is_dir():
-    app.mount("/assets", StaticFiles(directory=str(_assets)), name="assets")
 
 # Styles = content recipes. Only styles that have data behind them are enabled.
 STYLES = [

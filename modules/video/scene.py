@@ -14,47 +14,13 @@ import chess.svg
 from modules.video import hooks, registry
 
 W, H = 1080, 1920
-SQ = 116
+SQ = 126
 BOARD = SQ * 8
-BX, BY = (W - BOARD) // 2, 430
+BX, BY = (W - BOARD) // 2, 470
 FPS = 30
 MOVE_DUR = 0.25
 CLIMAX_DUR = 0.32
 MAX_BEFORE, MAX_AFTER = 40, 20
-
-
-def _tail(cfg: dict) -> int:
-    try:
-        tail = int(cfg.get("tail_beats", 3))
-    except (TypeError, ValueError):
-        tail = 3
-    return max(2, min(tail, 24))
-
-
-def timeline(before: int, after: int, pace: int, bpm: float, tail: int = 3) -> dict:
-    """Beat grid shared by the scene builder and the Short-length picker.
-
-    Every move arrives on a beat. `tail` is how many beats the last frame holds
-    (the default of 3 matches the original shorts; autonomous renders hold longer
-    so a mate can breathe and the clip can reach 15–45s).
-    """
-    beat = 60.0 / float(bpm)
-    pre = [1 + i * pace for i in range(before)]
-    climax_beat = (pre[-1] + pace + 1) if before else 2
-    beats = pre + [climax_beat] + [climax_beat + 2 * (j + 1) for j in range(after)]
-    end_beat = beats[-1] + tail
-    return {"beat": beat, "beats": beats, "end_beat": end_beat, "duration": end_beat * beat,
-            "climax_beat": climax_beat}
-
-
-def _hex_rgb(value: str | None, fallback: list[int]) -> list[int]:
-    if not value or not isinstance(value, str) or not value.startswith("#") or len(value) < 7:
-        return fallback
-    try:
-        h = value[1:7]
-        return [int(h[i:i + 2], 16) for i in (0, 2, 4)]
-    except ValueError:
-        return fallback
 
 CLS_COLORS = {"brilliant": "#1baca6", "great": "#5c8bb0", "best": "#96bc4b", "excellent": "#96bc4b",
               "good": "#97af8b", "book": "#a88865", "inaccuracy": "#f6c23e", "mistake": "#e58f2a",
@@ -120,13 +86,16 @@ def build(rows: list[dict], headers: dict, game_id: str, cfg: dict, reg: dict) -
     style = resolve_style(reg, cfg)
     track = registry.get(reg, "music", cfg.get("music"))
     bpm = float(track["bpm"])
-    tail = _tail(cfg)
-    tl = timeline(before, after, pace, bpm, tail)
-    beat, beats, end_beat, duration = tl["beat"], tl["beats"], tl["end_beat"], tl["duration"]
+    beat = 60.0 / bpm
 
     first_ply = climax_ply - before
     window = rows[first_ply - 1: climax_ply + after]
     k = before
+    pre = [1 + i * pace for i in range(k)]
+    climax_beat = (pre[-1] + pace + 1) if k else 2
+    beats = pre + [climax_beat] + [climax_beat + 2 * (j + 1) for j in range(after)]
+    end_beat = beats[-1] + 3
+    duration = end_beat * beat
 
     start_fen = rows[first_ply - 2]["fen"] if first_ply > 1 else chess.STARTING_FEN
     board = chess.Board(start_fen)
@@ -156,22 +125,21 @@ def build(rows: list[dict], headers: dict, game_id: str, cfg: dict, reg: dict) -
             cap_sq = to
         if cap_sq:
             by_id[sqmap.pop(cap_sq)]["vanish"] = round(arrive, 4)
-        by_id[mid]["segs"].append({"t0": round(t, 4), "t1": round(arrive, 4), "from": fr, "to": to, "climax": is_climax})
+        by_id[mid]["segs"].append({"t0": round(t, 4), "t1": round(arrive, 4), "from": fr, "to": to})
         if board.is_castling(mv):
             kingside = chess.square_file(mv.to_square) > chess.square_file(mv.from_square)
             rank = chess.square_rank(mv.from_square)
             rf = chess.square_name(chess.square(7 if kingside else 0, rank))
             rt = chess.square_name(chess.square(5 if kingside else 3, rank))
             rid = sqmap.pop(rf)
-            by_id[rid]["segs"].append({"t0": round(t, 4), "t1": round(arrive, 4), "from": rf, "to": rt, "climax": False})
+            by_id[rid]["segs"].append({"t0": round(t, 4), "t1": round(arrive, 4), "from": rf, "to": rt})
             sqmap[rt] = rid
         if mv.promotion:
             by_id[mid]["promo"] = {"t": round(arrive, 4), "sym": chess.Piece(mv.promotion, board.turn).symbol()}
         board.push(mv)
         sqmap[to] = mid
         moves.append({"t": round(t, 4), "dur": dur, "from": fr, "to": to, "cls": r["classification"], "san": r["san"],
-                      "ply": int(r["ply"]), "climax": is_climax, "side": r["side"],
-                      "move_number": r.get("move_number", ""), "eval": r.get("eval", "")})
+                      "ply": int(r["ply"]), "climax": is_climax})
 
     cm = moves[k]
     ct = cm["t"] + cm["dur"]                                   # the climax move ARRIVES here (on the drop)
@@ -182,73 +150,43 @@ def build(rows: list[dict], headers: dict, game_id: str, cfg: dict, reg: dict) -
     hook_text = (cfg.get("hook_text") or "").strip() or by_id.get(hook_id, "")
 
     fx = style["effects"]
-    accent = _hex_rgb(fx.get("accent"), [200, 255, 250])
-    particles = float(fx.get("particles") or 0)
     captions, flashes = [], []
     if hook_text and ct - 0.2 > 0.5:
-        captions.append({"text": hook_text, "lines": wrap(hook_text), "t0": 0.15, "t1": round(ct - 0.05, 4),
-                         "size": 78, "place": "top"})
+        captions.append({"text": hook_text, "lines": wrap(hook_text), "t0": 0.15, "t1": round(ct - 0.05, 4), "size": 84})
     elif hook_text:
         warnings.append("The hook is not shown: the climax comes too early for a caption (add plies before it).")
     post = POST_CAPTION.get(climax_row["classification"], climax_row["classification"].upper() + "!")
     captions.append({"text": post, "lines": [post], "t0": round(ct, 4), "t1": round(ct + 1.5, 4), "size": 120,
-                     "place": "mid", "color": CLS_COLORS.get(climax_row["classification"], "#ffffff")})
-    if particles >= 0.5 and fx["flash"] > 0 and ct > 0.8:
-        flashes.append({"t": 0.04, "dur": 0.16, "strength": min(0.34, float(fx["flash"])), "color": accent})
+                     "color": CLS_COLORS.get(climax_row["classification"], "#ffffff")})
     if fx["flash"] > 0:
-        flashes.append({"t": round(ct, 4), "dur": 0.35, "strength": fx["flash"], "color": accent})
+        flashes.append({"t": round(ct, 4), "dur": 0.35, "strength": fx["flash"], "color": [200, 255, 250]})
     last = moves[-1]
     last_arrive = last["t"] + last["dur"]
     is_mate = last["san"].endswith("#")
-    mate_hit = is_mate and last_arrive > ct + 0.2
-    if mate_hit:
+    if is_mate and last_arrive > ct + 0.2:
         captions.append({"text": "CHECKMATE", "lines": ["CHECKMATE"], "t0": round(last_arrive, 4), "t1": round(duration, 4),
-                         "size": 120, "place": "mid", "color": "#ffffff"})
+                         "size": 120, "color": "#ffffff"})
         if fx["flash"] > 0:
             flashes.append({"t": round(last_arrive, 4), "dur": 0.35, "strength": fx["flash"] * 0.8, "color": [255, 255, 255]})
-    for extra in cfg.get("extra_captions") or []:
-        if isinstance(extra, dict) and extra.get("text"):
-            captions.append(extra)
 
     cdest = cm["to"]
     sqxy = {chess.square_name(s): _sq_xy(chess.square_name(s), flip) for s in chess.SQUARES}
     bd, bg, cp = style["boards"], style["backgrounds"], style["captions"]
-    try:
-        fps = int(cfg.get("fps") or FPS)
-    except (TypeError, ValueError):
-        fps = FPS
-    fps = 24 if fps < 24 else (60 if fps > 60 else fps)
-    players = {"white": headers.get("White") or "White", "black": headers.get("Black") or "Black",
-               "white_elo": str(headers.get("WhiteElo") or ""), "black_elo": str(headers.get("BlackElo") or ""),
-               "result": headers.get("Result") or ""}
-    impact_marks = [{"t": round(ct, 4), "sq": cdest}]
-    impacts = [round(ct, 4)]
-    if mate_hit:
-        impacts.append(round(last_arrive, 4))
-        impact_marks.append({"t": round(last_arrive, 4), "sq": last["to"]})
     scene = {
-        "w": W, "h": H, "fps": fps, "duration": round(duration, 4), "bpm": bpm, "beat": round(beat, 5),
-        "sq": SQ, "bx": BX, "by": BY, "flip": flip, "pack": registry.get(reg, "packs", cfg.get("pack")).get("id"),
-        "theme": {"light": bd["light"], "dark": bd["dark"], "hl": bd["hl"], "bg1": bg["bg1"], "bg2": bg["bg2"],
-                  "glow": bg.get("glow") or "#ffffff", "accent": fx.get("accent") or "#ffffff"},
+        "w": W, "h": H, "fps": FPS, "duration": round(duration, 4), "bpm": bpm, "beat": round(beat, 5),
+        "sq": SQ, "bx": BX, "by": BY, "flip": flip,
+        "theme": {"light": bd["light"], "dark": bd["dark"], "hl": bd["hl"], "bg1": bg["bg1"], "bg2": bg["bg2"]},
         "piece_css": style["pieces"].get("css", ""),
         "badges": {"enabled": style["badges"]["enabled"], "scale": style["badges"]["scale"]},
-        "effects": {"ring": fx["ring"], "zoom": fx["zoom"], "shake": fx["shake"],
-                    "particles": particles, "blur": float(fx.get("blur") or 0), "beat": float(fx.get("beat") or 0),
-                    "vignette": float(fx.get("vignette") or 0.45), "grain": float(fx.get("grain") or 0.08),
-                    "accent": fx.get("accent") or "#7ffcff"},
+        "effects": {"ring": fx["ring"], "zoom": fx["zoom"], "shake": fx["shake"]},
         "caption_style": {"color": cp["color"], "stroke": cp["stroke"], "glow": cp["glow"]},
         "cls_colors": CLS_COLORS, "cls_text": CLS_TEXT,
-        "players": players,
         "pieces": pieces, "moves": moves, "captions": captions, "flashes": flashes,
-        "ring": {"t": round(ct, 4), "dur": 0.7, "sq": cdest, "color": accent},
-        "camera": {"t0": round(ct - 0.22, 4), "t_in": 0.18, "t1": round(ct + 0.72, 4), "t_out": 0.38,
-                   "zoom": fx["zoom"], "focus": cdest},
-        "footer": f"lichess.org/{game_id}",
-        "watermark": "Checkmate Aura" if cfg.get("watermark") is None else str(cfg.get("watermark")),
-        "square_xy": sqxy,
+        "ring": {"t": round(ct, 4), "dur": 0.6, "sq": cdest, "color": [27, 172, 166]},
+        "camera": {"t0": round(ct - 0.25, 4), "t_in": 0.25, "t1": round(ct + 0.9, 4), "t_out": 0.4, "zoom": fx["zoom"], "focus": cdest},
+        "footer": f"lichess.org/{game_id}", "square_xy": sqxy,
         "beat_times": [round(i * beat, 4) for i in range(1, end_beat + 1)],
-        "impacts": impacts, "impact_marks": impact_marks,
+        "impacts": [round(ct, 4)] + ([round(last_arrive, 4)] if is_mate and last_arrive > ct + 0.2 else []),
         "window": [first_ply, climax_ply + after], "climax_ply": climax_ply, "climax_t": round(ct, 4),
     }
 
@@ -276,10 +214,6 @@ def build(rows: list[dict], headers: dict, game_id: str, cfg: dict, reg: dict) -
         plan["notes"].append("No drop time stored: the beats line up, but the climax is not placed on a drop.")
     if duration > 60:
         warnings.append(f"The video is {duration:.0f} s long (over a minute).")
-    scene["music"] = {"id": track["id"], "file": track.get("file") or "", "start_at": plan.get("start_at"),
-                      "source": track.get("source") or "", "name": track.get("name") or "",
-                      "credit": track.get("credit") or "", "artist": track.get("artist") or "",
-                      "bpm": bpm, "drop": track.get("drop")}
 
     return {"scene": scene, "facts": facts, "hook_options": hook_options, "hook_text": hook_text, "hook_id": hook_id,
             "moments": moments(rows), "plan": plan, "warnings": warnings,
