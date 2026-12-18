@@ -20,7 +20,7 @@ K       ?= $(k)
 GAME    ?= $(game)
 COMPOSE := docker compose -f services/analyzer/docker-compose.yml
 
-.PHONY: help setup wintrchess analyzer-up analyzer-down collect select ui test-top test-fetch test-analyze status push spike-render test spike-render test
+.PHONY: help setup wintrchess analyzer-up analyzer-down collect select ui test-top test-fetch test-analyze status push spike-render test demo auto music
 
 help:
 	@echo Checkmate Aura Engine
@@ -34,6 +34,9 @@ help:
 	@echo   make wintrchess - once - download the WintrChess source the analyzer needs
 	@echo   make test - automated tests
 	@echo   make status - what is done
+	@echo   make demo - render the bundled Opera Game short into outputs/videos/demo-opera/
+	@echo   make auto - collect, score, and render from config/pipeline.yaml
+	@echo   make music - write the original demo beds into assets/music/
 	@echo   make push m=message - commit everything, pull --rebase, push
 	@echo Test commands print only and store nothing.
 
@@ -92,6 +95,15 @@ status:
 
 test:
 	$(PY) -m pytest -q
+
+music:
+	$(PY) scripts/make_demo_track.py
+
+demo:
+	$(PY) -m modules.pipeline.run demo
+
+auto:
+	$(PY) -m modules.pipeline.run auto --config config/pipeline.yaml
 
 push:
 	git add -A

@@ -51,6 +51,45 @@
         200,
         255
       ]
+    },
+    {
+      "id": "ember",
+      "name": "Ember night",
+      "status": "approved",
+      "builtin": true,
+      "light": "#5c2a24",
+      "dark": "#14080c",
+      "hl": [
+        255,
+        150,
+        48
+      ]
+    },
+    {
+      "id": "void",
+      "name": "Void",
+      "status": "approved",
+      "builtin": true,
+      "light": "#2c2558",
+      "dark": "#100c22",
+      "hl": [
+        150,
+        110,
+        255
+      ]
+    },
+    {
+      "id": "ice",
+      "name": "Ice contrast",
+      "status": "approved",
+      "builtin": true,
+      "light": "#e9f7ff",
+      "dark": "#16324f",
+      "hl": [
+        130,
+        230,
+        255
+      ]
     }
   ],
   "pieces": [
@@ -68,6 +107,30 @@
       "status": "approved",
       "builtin": true,
       "css": "drop-shadow(0 0 12px rgba(0,255,255,.75))",
+      "credit": "Colin M.L. Burnett pieces via python-chess (GPL-3.0+)"
+    },
+    {
+      "id": "cburnett-ember",
+      "name": "Ember glow",
+      "status": "approved",
+      "builtin": true,
+      "css": "drop-shadow(0 10px 8px rgba(0,0,0,.55)) drop-shadow(0 0 12px rgba(255,120,30,.9))",
+      "credit": "Colin M.L. Burnett pieces via python-chess (GPL-3.0+)"
+    },
+    {
+      "id": "cburnett-void",
+      "name": "Void glow",
+      "status": "approved",
+      "builtin": true,
+      "css": "drop-shadow(0 10px 8px rgba(0,0,0,.55)) drop-shadow(0 0 14px rgba(120,230,255,.85))",
+      "credit": "Colin M.L. Burnett pieces via python-chess (GPL-3.0+)"
+    },
+    {
+      "id": "cburnett-ice",
+      "name": "Ice glow",
+      "status": "approved",
+      "builtin": true,
+      "css": "drop-shadow(0 8px 6px rgba(0,0,0,.5)) drop-shadow(0 0 10px rgba(190,240,255,.95))",
       "credit": "Colin M.L. Burnett pieces via python-chess (GPL-3.0+)"
     }
   ],
@@ -137,6 +200,54 @@
       "flash": 0.0,
       "zoom": 1.0,
       "shake": 0
+    },
+    {
+      "id": "phonk-punch",
+      "name": "Phonk punch",
+      "status": "approved",
+      "builtin": true,
+      "ring": true,
+      "flash": 0.4,
+      "zoom": 1.2,
+      "shake": 24,
+      "particles": 1.0,
+      "blur": 5,
+      "beat": 0.55,
+      "accent": "#ffb020",
+      "vignette": 0.66,
+      "grain": 0.14
+    },
+    {
+      "id": "void-punch",
+      "name": "Void punch",
+      "status": "approved",
+      "builtin": true,
+      "ring": true,
+      "flash": 0.38,
+      "zoom": 1.16,
+      "shake": 16,
+      "particles": 0.85,
+      "blur": 4,
+      "beat": 0.4,
+      "accent": "#7af6ff",
+      "vignette": 0.72,
+      "grain": 0.1
+    },
+    {
+      "id": "ice-strike",
+      "name": "Ice strike",
+      "status": "approved",
+      "builtin": true,
+      "ring": true,
+      "flash": 0.34,
+      "zoom": 1.12,
+      "shake": 10,
+      "particles": 0.65,
+      "blur": 2.5,
+      "beat": 0.28,
+      "accent": "#eaf8ff",
+      "vignette": 0.5,
+      "grain": 0.05
     }
   ],
   "backgrounds": [
@@ -171,6 +282,33 @@
       "builtin": true,
       "bg1": "#2a2a2e",
       "bg2": "#0e0e10"
+    },
+    {
+      "id": "magma",
+      "name": "Magma",
+      "status": "approved",
+      "builtin": true,
+      "bg1": "#1a0608",
+      "bg2": "#050203",
+      "glow": "#ff4a18"
+    },
+    {
+      "id": "void",
+      "name": "Void",
+      "status": "approved",
+      "builtin": true,
+      "bg1": "#07061a",
+      "bg2": "#03020c",
+      "glow": "#6c4bff"
+    },
+    {
+      "id": "frost",
+      "name": "Frost",
+      "status": "approved",
+      "builtin": true,
+      "bg1": "#071018",
+      "bg2": "#03070c",
+      "glow": "#7fd4ff"
     }
   ],
   "captions": [
@@ -200,6 +338,24 @@
       "color": "#ffd400",
       "stroke": "#1a1200",
       "glow": ""
+    },
+    {
+      "id": "impact-gold",
+      "name": "Impact gold",
+      "status": "approved",
+      "builtin": true,
+      "color": "#ffe14a",
+      "stroke": "#1a0c00",
+      "glow": "0 0 22px #ff8a00"
+    },
+    {
+      "id": "ice-white",
+      "name": "Ice white",
+      "status": "approved",
+      "builtin": true,
+      "color": "#f4fbff",
+      "stroke": "#041018",
+      "glow": "0 0 16px #9ad8ff"
     }
   ],
   "packs": [
@@ -238,6 +394,42 @@
       "effects": "subtle",
       "backgrounds": "charcoal",
       "captions": "yellow"
+    },
+    {
+      "id": "phonk-ember",
+      "name": "Phonk Ember",
+      "status": "approved",
+      "builtin": true,
+      "boards": "ember",
+      "pieces": "cburnett-ember",
+      "badges": "big",
+      "effects": "phonk-punch",
+      "backgrounds": "magma",
+      "captions": "impact-gold"
+    },
+    {
+      "id": "void-neon",
+      "name": "Void Neon",
+      "status": "approved",
+      "builtin": true,
+      "boards": "void",
+      "pieces": "cburnett-void",
+      "badges": "big",
+      "effects": "void-punch",
+      "backgrounds": "void",
+      "captions": "neon"
+    },
+    {
+      "id": "ice-strike",
+      "name": "Ice Strike",
+      "status": "approved",
+      "builtin": true,
+      "boards": "ice",
+      "pieces": "cburnett-ice",
+      "badges": "big",
+      "effects": "ice-strike",
+      "backgrounds": "frost",
+      "captions": "ice-white"
     }
   ],
   "music": [
@@ -279,6 +471,48 @@
       "drop": null,
       "credit": "",
       "file": ""
+    },
+    {
+      "id": "aura-phonk-140",
+      "name": "Aura phonk 140",
+      "status": "approved",
+      "builtin": true,
+      "artist": "Checkmate Aura Engine",
+      "source": "own",
+      "bpm": 140,
+      "first_beat": 0.0,
+      "drop": 12.0,
+      "energy": "high",
+      "file": "assets/music/aura-phonk-140.wav",
+      "credit": "Original phonk-inspired bed synthesized by scripts/make_demo_track.py. Replace with a track you have rights to before publishing."
+    },
+    {
+      "id": "aura-rage-160",
+      "name": "Aura rage 160",
+      "status": "approved",
+      "builtin": true,
+      "artist": "Checkmate Aura Engine",
+      "source": "own",
+      "bpm": 160,
+      "first_beat": 0.0,
+      "drop": 9.0,
+      "energy": "high",
+      "file": "assets/music/aura-rage-160.wav",
+      "credit": "Original aggressive bed synthesized by scripts/make_demo_track.py. Replace with a track you have rights to before publishing."
+    },
+    {
+      "id": "your-licensed-phonk",
+      "name": "Your licensed phonk",
+      "status": "approved",
+      "builtin": true,
+      "artist": "",
+      "source": "own",
+      "bpm": 146,
+      "first_beat": 0.0,
+      "drop": 11.0,
+      "energy": "high",
+      "file": "",
+      "credit": "Put a royalty-free or licensed file path in this entry (assets/registry.json)."
     }
   ]
 }
